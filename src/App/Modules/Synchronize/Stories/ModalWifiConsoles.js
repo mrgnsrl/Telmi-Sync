@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useState} from 'react'
 import {useLocale} from '../../../Components/Locale/LocaleHooks.js'
 import {useModal} from '../../../Components/Modal/ModalHooks.js'
 import {useLocalStories} from '../../../Components/LocalStories/LocalStoriesHooks.js'
+import {useLocalMusic} from '../../../Components/LocalMusic/LocalMusicHooks.js'
 import {useElectronListener} from '../../../Components/Electron/Hooks/UseElectronEvent.js'
 import ModalLayoutPadded from '../../../Components/Modal/ModalLayoutPadded.js'
 import ModalTitle from '../../../Components/Modal/ModalTitle.js'
@@ -34,11 +35,20 @@ const compare = (local, remote) => {
   return result
 }
 
-function ModalWifiConsoles({selectedStories, setSelectedStories, onClose}) {
+const noop = () => {}
+
+// Same rule as missingMusic in public/MainEvents/Helpers/TelmiRemote.js.
+const missingMusic = (local, remoteFiles) => {
+  const remote = new Set((remoteFiles || []).filter((f) => f.toLowerCase().endsWith('.mp3')).map((f) => f.slice(0, -4)))
+  return local.filter((m) => !remote.has(m.id))
+}
+
+function ModalWifiConsoles({selectedStories = [], setSelectedStories = noop, onClose}) {
   const
     {getLocale} = useLocale(),
     {addModal, rmModal} = useModal(),
     localStories = useLocalStories(),
+    localMusic = useLocalMusic(),
     [consoles, setConsoles] = useState(null),
     [found, setFound] = useState([]),
     [scanning, setScanning] = useState(false),
@@ -106,6 +116,21 @@ function ModalWifiConsoles({selectedStories, setSelectedStories, onClose}) {
       [addModal, rmModal, setSelectedStories]
     ),
 
+    onSendMusic = useCallback(
+      (c, musics) => addModal((key) => {
+        const modal = <ModalElectronTaskVisualizer key={key}
+                                                   taskName="music-transfer-wifi"
+                                                   taskCancellable={true}
+                                                   dataSent={[c.host, c.token, musics]}
+                                                   onClose={() => {
+                                                     rmModal(modal)
+                                                     ipcRenderer.send('wifi-consoles-get')
+                                                   }}/>
+        return modal
+      }),
+      [addModal, rmModal]
+    ),
+
     onUpdateTelmiOS = useCallback(
       (c) => addModal((key) => {
         const modal = <ModalElectronTaskVisualizer key={key}
@@ -130,8 +155,8 @@ function ModalWifiConsoles({selectedStories, setSelectedStories, onClose}) {
     ),
 
     comparisons = useMemo(
-      () => (consoles || []).map((c) => c.online ? compare(localStories, c.stories) : null),
-      [consoles, localStories]
+      () => (consoles || []).map((c) => c.online ? {...compare(localStories, c.stories), music: missingMusic(localMusic, c.music)} : null),
+      [consoles, localStories, localMusic]
     )
 
   return <ModalLayoutPadded isClosable={true} onClose={onClose}>
@@ -175,6 +200,8 @@ function ModalWifiConsoles({selectedStories, setSelectedStories, onClose}) {
                   <span className={cmp.outdated.length ? styles.warn : ''}>{getLocale('wifi-outdated', cmp.outdated.length)}</span>
                   {' · '}
                   <span>{getLocale('wifi-missing', cmp.missing.length)}</span>
+                  {' · '}
+                  <span>{getLocale('wifi-music-missing', cmp.music.length)}</span>
                 </p>
                 {
                   cmp.outdated.length > 0 && <ul className={styles.list}>
@@ -188,6 +215,16 @@ function ModalWifiConsoles({selectedStories, setSelectedStories, onClose}) {
                     cmp.outdated.length > 0 &&
                     <ButtonIconTextCheck text={getLocale('wifi-update-n', cmp.outdated.length)}
                                          onClick={() => onSend(c, cmp.outdated)}/>
+                  }
+                  {
+                    cmp.missing.length > 0 &&
+                    <ButtonIconTextCheck text={getLocale('wifi-send-missing', cmp.missing.length)}
+                                         onClick={() => onSend(c, cmp.missing)}/>
+                  }
+                  {
+                    cmp.music.length > 0 &&
+                    <ButtonIconTextCheck text={getLocale('wifi-send-music', cmp.music.length)}
+                                         onClick={() => onSendMusic(c, cmp.music)}/>
                   }
                   {
                     selectedStories.length > 0 &&

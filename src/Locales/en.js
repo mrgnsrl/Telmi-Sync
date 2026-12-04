@@ -319,6 +319,10 @@ const en = {
   'season-packs-status-uptodate': 'already built, identical',
   'season-packs-status-uptodate-help': 'The pack on this computer holds exactly the current episodes of this season',
   'season-packs-episodes': '{0} episode(s)',
+  'wifi-music-missing': '{0} missing track(s)',
+  'wifi-send-missing': 'Send missing stories ({0})',
+  'wifi-send-music': 'Send missing music ({0})',
+  'music-transfer-wifi': 'Sending music over Wi-Fi',
   'stories-create-pack': 'Create the stories pack',
   'stories-pack-to-create': 'My stories pack to create',
 

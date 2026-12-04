@@ -6,7 +6,7 @@ import runProcess from './Processes/RunProcess.js'
 import {getStoresPath} from './Helpers/AppPaths.js'
 import {getLatestTelmiOSUpdate} from './Helpers/ForkReleases.js'
 import {isNewerVersion, versionStringToObject} from './Helpers/Version.js'
-import {candidateHosts, getInfo, getParameters, hostKey, listStories, parseHost, scanConsoles, setName, setParameters, setTime} from './Helpers/TelmiRemote.js'
+import {candidateHosts, getInfo, getParameters, hostKey, listMusic, listStories, parseHost, scanConsoles, setName, setParameters, setTime} from './Helpers/TelmiRemote.js'
 
 const CONSOLES_FILE = 'wifi-consoles.json'
 
@@ -50,6 +50,12 @@ const
     try {
       const info = await getInfo(remote)
       const stories = await listStories(remote)
+      let music = []
+      try {
+        music = await listMusic(remote)
+      } catch (e) {
+        music = []
+      }
       // set the console clock (quiet hours) once in a while: the console loses it at each boot
       if (!timeSynced.has(c.host) || Date.now() - timeSynced.get(c.host) > 600000) {
         try {
@@ -66,6 +72,7 @@ const
         online: true,
         error: null,
         stories: Array.isArray(stories) ? stories : [],
+        music: Array.isArray(music) ? music : [],
         version: info.version || '',
         updatePending: info.updatePending === true,
         latestVersion: update !== null ? update.version : null,
@@ -145,6 +152,37 @@ function mainEventTelmiWifi(mainWindow) {
   ipcMain.on('wifi-consoles-remove', (event, host) => {
     writeConsoles(readConsoles().filter((c) => c.host !== host))
     sendConsoles()
+  })
+
+  let musicTaskRunning = null, musicCancelled = false
+  const startMusicTransfer = (host, token, musics) => {
+    if (musicCancelled || !musics.length) {
+      musicTaskRunning = null
+      mainWindow.webContents.send('music-transfer-wifi-task', '', '', 0, 0)
+      return
+    }
+    const m = musics.shift()
+    mainWindow.webContents.send('music-transfer-wifi-task', m.title, 'initialize', 0, 1)
+    mainWindow.webContents.send('music-transfer-wifi-waiting', musics)
+    musicTaskRunning = runProcess(
+      mainWindow,
+      path.join('Music', 'MusicTransferWifi.js'),
+      [host, token, m.id, m.music, String(m.image || '').split('?')[0]],
+      () => {},
+      (message, current, total) => mainWindow.webContents.send('music-transfer-wifi-task', m.title, message, current, total),
+      (error) => mainWindow.webContents.send('music-transfer-wifi-error', m.title, error),
+      () => startMusicTransfer(host, token, musics)
+    )
+  }
+  ipcMain.on('music-transfer-wifi', (event, host, token, musics) => {
+    musicCancelled = false
+    startMusicTransfer(host, token, [...musics])
+  })
+  ipcMain.on('music-transfer-wifi-cancel', () => {
+    musicCancelled = true
+    if (musicTaskRunning !== null) {
+      musicTaskRunning.process.kill()
+    }
   })
 
   let updateTaskRunning = null

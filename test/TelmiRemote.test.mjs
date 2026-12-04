@@ -122,3 +122,9 @@ test('sendTelmiOSUpdate clears, uploads under Update/ then commits the file list
   await assert.rejects(sendTelmiOSUpdate({hostname: '127.0.0.1', port, token: '1'}, empty))
   close(server)
 })
+
+test('missingMusic matches tracks on their file name', async () => {
+  const {missingMusic} = await import('../public/MainEvents/Helpers/TelmiRemote.js')
+  const local = [{id: 'A_B_01_C'}, {id: 'A_B_02_D'}]
+  assert.deepEqual(missingMusic(local, ['A_B_01_C.mp3', 'A_B_01_C.png', 'A_B_02_D.png']).map((m) => m.id), ['A_B_02_D'])
+})

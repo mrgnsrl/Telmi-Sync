@@ -90,6 +90,22 @@ const
   uploadFile = (remote, relPath, localFile) =>
     request(remote, 'PUT', '/api/upload', {path: relPath}, fs.createReadStream(localFile), fs.statSync(localFile).size),
 
+  listMusic = (remote) => request(remote, 'GET', '/api/list', {type: 'music'}),
+
+  // Sends one track (Artist_Album_Track_Title.mp3 + its .png cover) to the console Music folder.
+  transferMusic = async (remote, id, mp3Path, pngPath) => {
+    if (pngPath && fs.existsSync(pngPath)) {
+      await uploadFile(remote, 'Music/' + id + '.png', pngPath)
+    }
+    await uploadFile(remote, 'Music/' + id + '.mp3', mp3Path)
+  },
+
+  // Local tracks missing on the console (remote: file names from GET /api/list?type=music).
+  missingMusic = (localMusic, remoteFiles) => {
+    const remote = new Set((remoteFiles || []).filter((f) => f.toLowerCase().endsWith('.mp3')).map((f) => f.slice(0, -4)))
+    return localMusic.filter((m) => !remote.has(m.id))
+  },
+
   clearUpdate = (remote) => request(remote, 'DELETE', '/api/update'),
   commitUpdate = (remote, files) => {
     const body = Buffer.from(JSON.stringify({files}))
@@ -214,6 +230,9 @@ export {
   uploadFile,
   listStoryFiles,
   transferStory,
+  listMusic,
+  transferMusic,
+  missingMusic,
   clearUpdate,
   commitUpdate,
   sendTelmiOSUpdate,

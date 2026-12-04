@@ -3,6 +3,7 @@ import {useLocale} from '../../../Components/Locale/LocaleHooks.js'
 import {useModal} from '../../../Components/Modal/ModalHooks.js'
 
 import ModalTelmiOSCardMakerForm from './TelmiOSCardMaker/ModalTelmiOSCardMakerForm.js'
+import ModalWifiConsoles from '../Stories/ModalWifiConsoles.js'
 
 import styles from '../Synchronize.module.scss'
 
@@ -14,6 +15,12 @@ function TelmiOSNotDetected() {
     onCreateCard = useCallback(() => {
       addModal((key) => {
         const modal = <ModalTelmiOSCardMakerForm key={key} onClose={() => rmModal(modal)}/>
+        return modal
+      })
+    }, [addModal, rmModal]),
+    onWifi = useCallback(() => {
+      addModal((key) => {
+        const modal = <ModalWifiConsoles key={key} onClose={() => rmModal(modal)}/>
         return modal
       })
     }, [addModal, rmModal])
@@ -29,6 +36,10 @@ function TelmiOSNotDetected() {
       <button className={styles.telmiOSNewCard} onClick={onCreateCard}>
         <i className={styles.telmiOSNewCardIcon}>{'\uf7c2'}</i>
         <span className={styles.telmiOSNewCardText}>{getLocale('telmios-cardmaker-create')}</span>
+      </button>
+      <button className={styles.telmiOSWifiButton} onClick={onWifi}>
+        <i className={styles.telmiOSNewCardIcon}>{'\uf1eb'}</i>
+        <span className={styles.telmiOSNewCardText}>{getLocale('wifi-consoles')}</span>
       </button>
     </div>
   </div>
