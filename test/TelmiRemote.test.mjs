@@ -92,3 +92,33 @@ test('setParameters sends only the keys the console accepts', async () => {
   assert.deepEqual(received, {sleepTimerMinutes: 30})
   close(server)
 })
+
+test('sendTelmiOSUpdate clears, uploads under Update/ then commits the file list', async () => {
+  const {sendTelmiOSUpdate} = await import('../public/MainEvents/Helpers/TelmiRemote.js')
+  const calls = []
+  const server = http.createServer((req, res) => {
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => {
+      const u = new URL(req.url, 'http://x')
+      calls.push([req.method, u.pathname, u.searchParams.get('path'), Buffer.concat(chunks).toString()])
+      res.end('{"ok":true}')
+    })
+  })
+  const port = await listen(server)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'upd-'))
+  fs.mkdirSync(path.join(dir, '.tmp_update', 'bin'), {recursive: true})
+  fs.writeFileSync(path.join(dir, '.tmp_update', 'runtime.sh'), '#!/bin/sh')
+  fs.writeFileSync(path.join(dir, '.tmp_update', 'bin', 'storyTeller'), Buffer.alloc(10))
+  fs.writeFileSync(path.join(dir, 'autorun.inf'), '[autorun]')
+  const n = await sendTelmiOSUpdate({hostname: '127.0.0.1', port, token: '1'}, dir)
+  assert.equal(n, 3)
+  assert.deepEqual(calls[0].slice(0, 2), ['DELETE', '/api/update'])
+  assert.deepEqual(calls.slice(1, 4).map((c) => c[2]).sort(), ['Update/.tmp_update/bin/storyTeller', 'Update/.tmp_update/runtime.sh', 'Update/autorun.inf'])
+  const commit = calls[4]
+  assert.equal(commit[1], '/api/update/commit')
+  assert.deepEqual(JSON.parse(commit[3]).files.find((f) => f.path === '.tmp_update/bin/storyTeller'), {path: '.tmp_update/bin/storyTeller', size: 10})
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'upd-'))
+  await assert.rejects(sendTelmiOSUpdate({hostname: '127.0.0.1', port, token: '1'}, empty))
+  close(server)
+})

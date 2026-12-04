@@ -90,6 +90,36 @@ const
   uploadFile = (remote, relPath, localFile) =>
     request(remote, 'PUT', '/api/upload', {path: relPath}, fs.createReadStream(localFile), fs.statSync(localFile).size),
 
+  clearUpdate = (remote) => request(remote, 'DELETE', '/api/update'),
+  commitUpdate = (remote, files) => {
+    const body = Buffer.from(JSON.stringify({files}))
+    return request(remote, 'PUT', '/api/update/commit', null, body, body.length)
+  },
+
+  // Every file of a folder, paths relative to it (posix separators).
+  listFilesRecursive = (dir) => fs.readdirSync(dir, {encoding: 'utf8', recursive: true})
+    .filter((f) => fs.statSync(path.join(dir, f)).isFile())
+    .map((f) => f.split(path.sep).join('/')),
+
+  /**
+   * Sends an extracted Telmi OS update (autorun.inf + .tmp_update/...) to the console.
+   * The console keeps it aside and installs it at its next boot, only if every file arrived complete.
+   */
+  sendTelmiOSUpdate = async (remote, updateDir, onProgress = () => {}) => {
+    const files = listFilesRecursive(updateDir)
+    if (!files.includes('.tmp_update/runtime.sh')) {
+      throw new Error('not-a-telmios-update')
+    }
+    await clearUpdate(remote)
+    let i = 0
+    for (const file of files) {
+      onProgress(i++, files.length)
+      await uploadFile(remote, 'Update/' + file, path.join(updateDir, file))
+    }
+    await commitUpdate(remote, files.map((f) => ({path: f, size: fs.statSync(path.join(updateDir, f)).size})))
+    return files.length
+  },
+
   // Files of a story folder accepted by the console, relative to the folder, posix separators.
   listStoryFiles = (storyPath) => fs.readdirSync(storyPath, {encoding: 'utf8', recursive: true})
     .filter((f) => fs.statSync(path.join(storyPath, f)).isFile() && ALLOWED_EXTENSIONS.includes(path.extname(f).toLowerCase()))
@@ -184,6 +214,9 @@ export {
   uploadFile,
   listStoryFiles,
   transferStory,
+  clearUpdate,
+  commitUpdate,
+  sendTelmiOSUpdate,
   candidateHosts,
   scanConsoles,
   compareStories

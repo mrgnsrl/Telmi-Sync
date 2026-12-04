@@ -309,6 +309,12 @@ const en = {
   'wifi-settings': 'Settings',
   'wifi-settings-saved': 'Settings saved on the console',
   'wifi-settings-loading': 'Reading the console settings…',
+  'wifi-telmios-version': 'Telmi OS v{0}',
+  'wifi-telmios-update': 'Update Telmi OS (v{0})',
+  'wifi-telmios-update-pending': 'update ready: turn the console off and on',
+  'telmios-wifi-update': 'Updating Telmi OS over Wi-Fi',
+  'telmios-update-not-found': 'No Telmi OS update found in the repository',
+  'not-a-telmios-update': 'The downloaded file is not a Telmi OS update',
   'stories-create-pack': 'Create the stories pack',
   'stories-pack-to-create': 'My stories pack to create',
 

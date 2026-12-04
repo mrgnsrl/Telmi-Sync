@@ -5,6 +5,7 @@ import {getProcessParams} from '../Helpers/ProcessParams.js'
 import {getExtraResourcesPath, initTmpPath} from '../Helpers/AppPaths.js'
 import {downloadFile, requestJson} from '../../Helpers/Request.js'
 import {unpack} from '../BinFiles/7zipCommands.js'
+import { TELMIOS_RELEASES_URL } from '../../Helpers/ForkReleases.js'
 
 const
   getScriptPath = () => {
@@ -50,7 +51,7 @@ async function main(drive) {
         return
       }
 
-      const json = await requestJson('https://api.github.com/repos/DantSu/Telmi-story-teller/releases', {})
+      const json = await requestJson(TELMIOS_RELEASES_URL, {})
 
       if (!json.length) {
         return process.stdout.write('success')

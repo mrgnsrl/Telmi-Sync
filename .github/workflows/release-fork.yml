@@ -1,0 +1,51 @@
+# Fork mrgnsrl: builds Telmi Sync for macOS and publishes a release at each push on the fork branch.
+# The app checks these releases (public/MainEvents/Helpers/ForkReleases.js) and offers the download.
+name: Release (fork)
+
+on:
+  push:
+    branches: [feature/podcast-season-packs]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Version
+        id: version
+        run: |
+          base=$(node -p "require('./package.json').version")
+          version="${base%.*}.$((100 + GITHUB_RUN_NUMBER))"
+          npm pkg set version="$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Tests
+        run: node --test test/PodcastSeasons.test.mjs test/TelmiRemote.test.mjs
+
+      - name: Install
+        run: yarn install --frozen-lockfile || yarn install
+
+      - name: Build macOS (unsigned)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CI: 'false'
+        run: yarn build:mac --publish never
+
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.version }}
+          name: Telmi Sync ${{ steps.version.outputs.version }} (fork mrgnsrl)
+          target_commitish: ${{ github.sha }}
+          files: |
+            dist/*.dmg
+            dist/*.zip

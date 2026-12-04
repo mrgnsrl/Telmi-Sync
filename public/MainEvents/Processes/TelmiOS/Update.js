@@ -5,6 +5,7 @@ import { isNewerVersion } from '../../Helpers/Version.js'
 import * as path from 'path'
 import { initTmpPath } from '../Helpers/AppPaths.js'
 import { unpack } from '../BinFiles/7zipCommands.js'
+import { TELMIOS_RELEASES_URL } from '../../Helpers/ForkReleases.js'
 
 async function main (drive) {
   process.stdout.write('*initialize*0*1*')
@@ -15,7 +16,7 @@ async function main (drive) {
     return process.stdout.write('telmios-not-found')
   }
 
-  const json = await requestJson('https://api.github.com/repos/DantSu/Telmi-story-teller/releases', {})
+  const json = await requestJson(TELMIOS_RELEASES_URL, {})
 
   if (!json.length) {
     return process.stdout.write('success')

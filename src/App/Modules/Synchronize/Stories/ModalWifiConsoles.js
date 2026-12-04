@@ -106,6 +106,18 @@ function ModalWifiConsoles({selectedStories, setSelectedStories, onClose}) {
       [addModal, rmModal, setSelectedStories]
     ),
 
+    onUpdateTelmiOS = useCallback(
+      (c) => addModal((key) => {
+        const modal = <ModalElectronTaskVisualizer key={key}
+                                                   taskName="telmios-wifi-update"
+                                                   taskCancellable={true}
+                                                   dataSent={[c.host, c.token, c.name || c.host]}
+                                                   onClose={() => rmModal(modal)}/>
+        return modal
+      }),
+      [addModal, rmModal]
+    ),
+
     onSettings = useCallback(
       (c) => addModal((key) => {
         const modal = <ModalWifiConsoleParams key={key}
@@ -142,6 +154,19 @@ function ModalWifiConsoles({selectedStories, setSelectedStories, onClose}) {
                       onClick={() => ipcRenderer.send('wifi-consoles-remove', c.host)}>×</button>
             </div>
             {!c.online && <p className={styles.error}>{getLocale(c.error)}</p>}
+            {
+              c.online && <p className={styles.summary}>
+                {getLocale('wifi-telmios-version', c.version || '?')}
+                {c.updatePending && <span className={styles.warn}>{' · ' + getLocale('wifi-telmios-update-pending')}</span>}
+              </p>
+            }
+            {
+              c.online && c.updateAvailable &&
+              <div className={styles.actions}>
+                <ButtonIconTextCheck text={getLocale('wifi-telmios-update', c.latestVersion)}
+                                     onClick={() => onUpdateTelmiOS(c)}/>
+              </div>
+            }
             {
               cmp !== null && <>
                 <p className={styles.summary}>

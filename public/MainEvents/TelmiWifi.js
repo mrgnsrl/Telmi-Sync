@@ -4,6 +4,8 @@ import * as os from 'os'
 import * as path from 'path'
 import runProcess from './Processes/RunProcess.js'
 import {getStoresPath} from './Helpers/AppPaths.js'
+import {getLatestTelmiOSUpdate} from './Helpers/ForkReleases.js'
+import {isNewerVersion, versionStringToObject} from './Helpers/Version.js'
 import {candidateHosts, getInfo, getParameters, hostKey, listStories, parseHost, scanConsoles, setName, setParameters, setTime} from './Helpers/TelmiRemote.js'
 
 const CONSOLES_FILE = 'wifi-consoles.json'
@@ -20,6 +22,24 @@ const
   writeConsoles = (consoles) => fs.writeFileSync(getStoresPath(CONSOLES_FILE), JSON.stringify({consoles})),
   toRemote = (c) => ({...parseHost(c.host), token: c.token, timeout: 4000}),
   timeSynced = new Map(), // host -> last clock sync (ms)
+  latestRelease = {checkedAt: 0, update: null},
+
+  // Latest Telmi OS release of the fork, checked at most every 30 minutes.
+  getLatestRelease = async () => {
+    if (Date.now() - latestRelease.checkedAt > 1800000) {
+      latestRelease.checkedAt = Date.now()
+      try {
+        latestRelease.update = await getLatestTelmiOSUpdate()
+      } catch (e) {
+        latestRelease.update = null
+      }
+    }
+    return latestRelease.update
+  },
+
+  isUpdateAvailable = (consoleVersion, update) => update !== null &&
+    versionStringToObject(update.version || '') !== null &&
+    (versionStringToObject(consoleVersion || '') === null || isNewerVersion(consoleVersion, update.version)),
 
   // Reachability and stories of a saved console. Never throws.
   probe = async (c) => {
@@ -39,7 +59,18 @@ const
           // older console server without /api/time
         }
       }
-      return {...c, name: info.name || c.name, online: true, error: null, stories: Array.isArray(stories) ? stories : []}
+      const update = await getLatestRelease()
+      return {
+        ...c,
+        name: info.name || c.name,
+        online: true,
+        error: null,
+        stories: Array.isArray(stories) ? stories : [],
+        version: info.version || '',
+        updatePending: info.updatePending === true,
+        latestVersion: update !== null ? update.version : null,
+        updateAvailable: info.updatePending !== true && isUpdateAvailable(info.version, update)
+      }
     } catch (e) {
       return {...c, online: false, error: e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable', stories: []}
     }
@@ -114,6 +145,30 @@ function mainEventTelmiWifi(mainWindow) {
   ipcMain.on('wifi-consoles-remove', (event, host) => {
     writeConsoles(readConsoles().filter((c) => c.host !== host))
     sendConsoles()
+  })
+
+  let updateTaskRunning = null
+  ipcMain.on('telmios-wifi-update', (event, host, token, name) => {
+    mainWindow.webContents.send('telmios-wifi-update-task', name, 'initialize', 0, 1)
+    mainWindow.webContents.send('telmios-wifi-update-waiting', [])
+    updateTaskRunning = runProcess(
+      mainWindow,
+      path.join('TelmiOS', 'WifiUpdate.js'),
+      [host, token],
+      () => {},
+      (message, current, total) => mainWindow.webContents.send('telmios-wifi-update-task', name, message, current, total),
+      (error) => mainWindow.webContents.send('telmios-wifi-update-error', name, error),
+      () => {
+        updateTaskRunning = null
+        mainWindow.webContents.send('telmios-wifi-update-task', '', '', 0, 0)
+        sendConsoles()
+      }
+    )
+  })
+  ipcMain.on('telmios-wifi-update-cancel', () => {
+    if (updateTaskRunning !== null) {
+      updateTaskRunning.process.kill()
+    }
   })
 
   const findConsole = (host) => readConsoles().find((c) => c.host === host)
