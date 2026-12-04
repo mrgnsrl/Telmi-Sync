@@ -409,7 +409,11 @@ function mainEventStores(mainWindow) {
     async (event, storeUrl, storeInfo, episodes, localUuids, options) => {
       seasonCancelled = false
       const opts = options || {}
-      runSeasonBuild(storeUrl, storeInfo, planToBuild(seasonPlan(storeUrl, storeInfo, episodes, localUuids, opts)), opts)
+      const
+        toBuild = planToBuild(seasonPlan(storeUrl, storeInfo, episodes, localUuids, opts)),
+        // options.keys: build only these packs (one season), otherwise every new or updated pack
+        selected = Array.isArray(opts.keys) ? toBuild.filter((p) => opts.keys.includes(p.key)) : toBuild
+      runSeasonBuild(storeUrl, storeInfo, selected, opts)
     }
   )
 

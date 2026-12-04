@@ -44,13 +44,16 @@ function StoreSeasonPacks({store, storeData}) {
     toCreate = plan === null ? 0 : plan.filter((p) => p.status === 'new').length,
     toUpdate = plan === null ? 0 : plan.filter((p) => p.status === 'update').length,
 
+    // keys: only these packs (one season); undefined: every pack to create or update
     onBuild = useCallback(
-      () => addModal((key) => {
-        const modal = <ModalElectronTaskVisualizer key={key}
-                                                   taskName="season-packs-build"
-                                                   taskCancellable={true}
-                                                   dataSent={payload}
-                                                   onClose={() => rmModal(modal)}/>
+      (keys) => addModal((key) => {
+        const
+          [storeUrl, storeInfo, episodes, uuids, opts] = payload,
+          modal = <ModalElectronTaskVisualizer key={key}
+                                               taskName="season-packs-build"
+                                               taskCancellable={true}
+                                               dataSent={[storeUrl, storeInfo, episodes, uuids, keys === undefined ? opts : {...opts, keys}]}
+                                               onClose={() => rmModal(modal)}/>
         return modal
       }),
       [addModal, rmModal, payload]
@@ -61,26 +64,33 @@ function StoreSeasonPacks({store, storeData}) {
   }
 
   return <div className={styles.seasonPacksContainer}>
-    <p className={styles.seasonPacksSummary}>
+    <ul className={styles.seasonPacksList}>
       {
-        plan.map((p) => <span key={p.key} className={styles.seasonPacksItem}>
+        plan.map((p) => <li key={p.key} className={styles.seasonPacksRow}>
+          <span className={styles.seasonPacksName}>
+            {
+              p.title.startsWith(storeData.store.title + ' - ')
+                ? p.title.substring(storeData.store.title.length + 3)
+                : (p.season === null ? getLocale('season-packs-all') : p.title)
+            }
+            <span className={styles.seasonPacksCount}>{getLocale('season-packs-episodes', p.count)}</span>
+          </span>
           {
-            p.title.startsWith(storeData.store.title + ' - ')
-              ? p.title.substring(storeData.store.title.length + 3)
-              : (p.season === null ? getLocale('season-packs-all') : p.title)
+            p.status === 'uptodate'
+              ? <span className={styles.seasonPacksUpToDate}
+                      title={getLocale('season-packs-status-uptodate-help')}>✓ {getLocale('season-packs-status-uptodate')}</span>
+              : <button className={p.status === 'update' ? styles.seasonPacksButtonUpdate : styles.seasonPacksButton}
+                        onClick={() => onBuild([p.key])}>
+                {p.status === 'update' ? getLocale('season-packs-status-update', p.newCount) : getLocale('season-packs-status-new')}
+              </button>
           }
-          {' : '}
-          {p.count}
-          {p.status === 'new' && ' · ' + getLocale('season-packs-status-new')}
-          {p.status === 'update' && ' · ' + getLocale('season-packs-status-update', p.newCount)}
-          {p.status === 'uptodate' && ' · ' + getLocale('season-packs-status-uptodate')}
-        </span>)
+        </li>)
       }
-    </p>
+    </ul>
     {
       toCreate + toUpdate > 0
         ? <ButtonIconTextDownload text={getLocale(toUpdate ? 'season-packs-update' : 'season-packs-create', toCreate + toUpdate)}
-                                  onClick={onBuild}
+                                  onClick={() => onBuild()}
                                   rounded={true}/>
         : <p className={styles.seasonPacksSummary}>{getLocale('season-packs-up-to-date', plan.length)}</p>
     }
