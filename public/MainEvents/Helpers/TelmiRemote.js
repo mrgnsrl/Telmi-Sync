@@ -8,6 +8,13 @@ import * as path from 'path'
 const
   DEFAULT_PORT = 8080,
   ALLOWED_EXTENSIONS = ['.mp3', '.png', '.json', '.txt'],
+  // Keys the console accepts in PUT /api/parameters (it rejects the whole request otherwise).
+  WRITABLE_PARAMETERS = [
+    'audioVolumeStartup', 'audioVolumeMax', 'screenBrightnessStartup', 'screenBrightnessMax',
+    'screenOnInactivityTime', 'screenOffInactivityTime', 'musicInactivityTime', 'sleepTimerMinutes',
+    'quietHoursStart', 'quietHoursEnd', 'quietHoursVolumeMax',
+    'storyDisplayTiles', 'storyDisableNightMode', 'storyDisableTimeline', 'musicDisableRepeatModes'
+  ],
 
   parseHost = (input) => {
     const
@@ -68,9 +75,16 @@ const
   listStories = (remote) => request(remote, 'GET', '/api/stories'),
   getParameters = (remote) => request(remote, 'GET', '/api/parameters'),
   setParameters = (remote, params) => {
-    const body = Buffer.from(JSON.stringify(params))
+    const body = Buffer.from(JSON.stringify(Object.fromEntries(
+      Object.entries(params).filter(([k, v]) => WRITABLE_PARAMETERS.includes(k) && v !== undefined && v !== null)
+    )))
     return request(remote, 'PUT', '/api/parameters', null, body, body.length)
   },
+  // Console clock = local wall time (Telmi OS has no time zone); used by quiet hours.
+  setTime = (remote, date = new Date()) => request(remote, 'PUT', '/api/time', {
+    epoch: Math.floor(date.getTime() / 1000),
+    offset: -date.getTimezoneOffset()
+  }),
   setName = (remote, name) => request(remote, 'PUT', '/api/name', {name}),
   deleteItem = (remote, relPath) => request(remote, 'DELETE', '/api/item', {path: relPath}),
   uploadFile = (remote, relPath, localFile) =>
@@ -157,6 +171,7 @@ const
 export {
   DEFAULT_PORT,
   ALLOWED_EXTENSIONS,
+  WRITABLE_PARAMETERS,
   parseHost,
   hostKey,
   getInfo,
@@ -164,6 +179,7 @@ export {
   getParameters,
   setParameters,
   setName,
+  setTime,
   deleteItem,
   uploadFile,
   listStoryFiles,

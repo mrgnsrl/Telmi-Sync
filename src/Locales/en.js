@@ -302,6 +302,13 @@ const en = {
   'wifi-invalid-host': 'Invalid console address',
   'wifi-bad-code': 'Wrong access code',
   'wifi-unreachable': 'Console unreachable (Wi-Fi off, wrong address or server stopped)',
+  'sleep-timer': 'Sleep timer (0 = off)',
+  'quiet-hours-start': 'Quiet hours: start',
+  'quiet-hours-end': 'Quiet hours: end (same as start = off)',
+  'quiet-hours-volume-max': 'Maximum volume during quiet hours',
+  'wifi-settings': 'Settings',
+  'wifi-settings-saved': 'Settings saved on the console',
+  'wifi-settings-loading': 'Reading the console settings…',
   'stories-create-pack': 'Create the stories pack',
   'stories-pack-to-create': 'My stories pack to create',
 

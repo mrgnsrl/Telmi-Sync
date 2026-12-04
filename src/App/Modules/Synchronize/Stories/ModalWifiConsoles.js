@@ -11,6 +11,7 @@ import ButtonIconTextPlus from '../../../Components/Buttons/IconsTexts/ButtonIco
 import ButtonIconTextCheck from '../../../Components/Buttons/IconsTexts/ButtonIconTextCheck.js'
 import ModalElectronTaskVisualizer from '../../../Components/Electron/Modal/ModalElectronTaskVisualizer.js'
 import ModalWifiConsoleForm from './ModalWifiConsoleForm.js'
+import ModalWifiConsoleParams from './ModalWifiConsoleParams.js'
 
 import styles from './WifiConsoles.module.scss'
 
@@ -41,7 +42,8 @@ function ModalWifiConsoles({selectedStories, setSelectedStories, onClose}) {
     [consoles, setConsoles] = useState(null),
     [found, setFound] = useState([]),
     [scanning, setScanning] = useState(false),
-    [error, setError] = useState(null)
+    [error, setError] = useState(null),
+    [notice, setNotice] = useState(null)
 
   useElectronListener('wifi-consoles-data', (c) => setConsoles(c), [setConsoles])
   useElectronListener('wifi-consoles-scan-data', (f) => {
@@ -49,6 +51,10 @@ function ModalWifiConsoles({selectedStories, setSelectedStories, onClose}) {
     setScanning(false)
   }, [setFound, setScanning])
   useElectronListener('wifi-consoles-add-error', (e) => setError(e), [setError])
+  useElectronListener('wifi-console-parameters-saved', (host, e) => {
+    setError(e)
+    setNotice(e === null ? 'wifi-settings-saved' : null)
+  }, [setError, setNotice])
 
   useEffect(
     () => {
@@ -100,6 +106,17 @@ function ModalWifiConsoles({selectedStories, setSelectedStories, onClose}) {
       [addModal, rmModal, setSelectedStories]
     ),
 
+    onSettings = useCallback(
+      (c) => addModal((key) => {
+        const modal = <ModalWifiConsoleParams key={key}
+                                              console={c}
+                                              onSaved={() => setNotice(null)}
+                                              onClose={() => rmModal(modal)}/>
+        return modal
+      }),
+      [addModal, rmModal]
+    ),
+
     comparisons = useMemo(
       () => (consoles || []).map((c) => c.online ? compare(localStories, c.stories) : null),
       [consoles, localStories]
@@ -109,6 +126,7 @@ function ModalWifiConsoles({selectedStories, setSelectedStories, onClose}) {
     <ModalTitle>{getLocale('wifi-consoles')} :</ModalTitle>
     <ModalContent>
       {error && <p className={styles.error}>{getLocale(error)}</p>}
+      {notice && <p className={styles.ok}>{getLocale(notice)}</p>}
       {consoles === null && <p>{getLocale('wifi-loading')}</p>}
       {consoles !== null && !consoles.length && <p>{getLocale('wifi-no-console')}</p>}
       {
@@ -139,6 +157,8 @@ function ModalWifiConsoles({selectedStories, setSelectedStories, onClose}) {
                   </ul>
                 }
                 <div className={styles.actions}>
+                  <ButtonIconTextCheck text={getLocale('wifi-settings')}
+                                       onClick={() => onSettings(c)}/>
                   {
                     cmp.outdated.length > 0 &&
                     <ButtonIconTextCheck text={getLocale('wifi-update-n', cmp.outdated.length)}

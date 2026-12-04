@@ -78,3 +78,17 @@ test('candidateHosts and compareStories', () => {
   const r = compareStories([{uuid: 'a', version: 2}, {uuid: 'b', version: 1}, {uuid: 'c', version: 0}], [{uuid: 'a', version: 1}, {uuid: 'b', version: 1}, {dir: 'x'}])
   assert.deepEqual([r.outdated, r.upToDate, r.missing].map((l) => l.map((s) => s.uuid)), [['a'], ['b'], ['c']])
 })
+
+test('setParameters sends only the keys the console accepts', async () => {
+  const {setParameters: set} = await import('../public/MainEvents/Helpers/TelmiRemote.js')
+  let received = null
+  const server = http.createServer((req, res) => {
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => { received = JSON.parse(Buffer.concat(chunks)); res.end('{"ok":true}') })
+  })
+  const port = await listen(server)
+  await set({hostname: '127.0.0.1', port, token: '1'}, {sleepTimerMinutes: 30, bootSplashscreen: '', systemAudioVolumeMax: 25})
+  assert.deepEqual(received, {sleepTimerMinutes: 30})
+  close(server)
+})

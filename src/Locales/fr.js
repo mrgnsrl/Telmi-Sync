@@ -302,6 +302,13 @@ const fr = {
   'wifi-invalid-host': 'Adresse de console invalide',
   'wifi-bad-code': 'Code d\'accès incorrect',
   'wifi-unreachable': 'Console injoignable (Wi-Fi éteint, mauvaise adresse ou serveur arrêté)',
+  'sleep-timer': 'Minuterie de sommeil (0 = désactivée)',
+  'quiet-hours-start': 'Horaires calmes : début',
+  'quiet-hours-end': 'Horaires calmes : fin (identique au début = désactivé)',
+  'quiet-hours-volume-max': 'Volume maximal pendant les horaires calmes',
+  'wifi-settings': 'Réglages',
+  'wifi-settings-saved': 'Réglages enregistrés sur la console',
+  'wifi-settings-loading': 'Lecture des réglages de la console…',
   'stories-create-pack': 'Créer le pack d\'histoires',
   'stories-pack-to-create': 'Mon pack d\'histoires à créer',
 

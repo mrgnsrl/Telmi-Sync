@@ -4,7 +4,7 @@ import * as os from 'os'
 import * as path from 'path'
 import runProcess from './Processes/RunProcess.js'
 import {getStoresPath} from './Helpers/AppPaths.js'
-import {candidateHosts, getInfo, hostKey, listStories, parseHost, scanConsoles, setName} from './Helpers/TelmiRemote.js'
+import {candidateHosts, getInfo, getParameters, hostKey, listStories, parseHost, scanConsoles, setName, setParameters, setTime} from './Helpers/TelmiRemote.js'
 
 const CONSOLES_FILE = 'wifi-consoles.json'
 
@@ -19,6 +19,7 @@ const
   },
   writeConsoles = (consoles) => fs.writeFileSync(getStoresPath(CONSOLES_FILE), JSON.stringify({consoles})),
   toRemote = (c) => ({...parseHost(c.host), token: c.token, timeout: 4000}),
+  timeSynced = new Map(), // host -> last clock sync (ms)
 
   // Reachability and stories of a saved console. Never throws.
   probe = async (c) => {
@@ -29,6 +30,15 @@ const
     try {
       const info = await getInfo(remote)
       const stories = await listStories(remote)
+      // set the console clock (quiet hours) once in a while: the console loses it at each boot
+      if (!timeSynced.has(c.host) || Date.now() - timeSynced.get(c.host) > 600000) {
+        try {
+          await setTime(remote)
+          timeSynced.set(c.host, Date.now())
+        } catch (e) {
+          // older console server without /api/time
+        }
+      }
       return {...c, name: info.name || c.name, online: true, error: null, stories: Array.isArray(stories) ? stories : []}
     } catch (e) {
       return {...c, online: false, error: e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable', stories: []}
@@ -104,6 +114,33 @@ function mainEventTelmiWifi(mainWindow) {
   ipcMain.on('wifi-consoles-remove', (event, host) => {
     writeConsoles(readConsoles().filter((c) => c.host !== host))
     sendConsoles()
+  })
+
+  const findConsole = (host) => readConsoles().find((c) => c.host === host)
+
+  ipcMain.on('wifi-console-parameters-get', async (event, host) => {
+    const c = findConsole(host)
+    try {
+      if (c === undefined) {
+        throw new Error('not found')
+      }
+      mainWindow.webContents.send('wifi-console-parameters-data', host, await getParameters(toRemote(c)), null)
+    } catch (e) {
+      mainWindow.webContents.send('wifi-console-parameters-data', host, null, e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable')
+    }
+  })
+
+  ipcMain.on('wifi-console-parameters-set', async (event, host, parameters) => {
+    const c = findConsole(host)
+    try {
+      if (c === undefined) {
+        throw new Error('not found')
+      }
+      await setParameters(toRemote(c), parameters)
+      mainWindow.webContents.send('wifi-console-parameters-saved', host, null)
+    } catch (e) {
+      mainWindow.webContents.send('wifi-console-parameters-saved', host, e.status === 401 ? 'wifi-bad-code' : (e.status === 400 ? e.message : 'wifi-unreachable'))
+    }
   })
 
   ipcMain.on('wifi-consoles-scan', async () => {
