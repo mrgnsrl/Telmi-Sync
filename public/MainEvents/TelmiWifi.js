@@ -304,8 +304,10 @@ function mainEventTelmiWifi(mainWindow) {
   ipcMain.on('wifi-consoles-scan', async () => {
     const
       saved = readConsoles().map((c) => c.host),
-      found = (await scanConsoles(candidateHosts(os.networkInterfaces()))).filter((f) => !saved.includes(f.host)),
       pending = readPending(),
+      // last IP reported by consoles set up from their SD card, even outside the computer's own network
+      hosts = [...new Set([...pending.map((p) => p.ip).filter((ip) => typeof ip === 'string'), ...candidateHosts(os.networkInterfaces())])],
+      found = (await scanConsoles(hosts)).filter((f) => !saved.includes(f.host)),
       remaining = []
 
     for (const f of found) {

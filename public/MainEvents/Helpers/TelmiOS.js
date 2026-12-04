@@ -34,6 +34,12 @@ const
     telmiDevice.telmiOS.parameters.remoteToken = readText('.remoteToken')
     telmiDevice.telmiOS.parameters.remoteName = readText('.remoteName')
     telmiDevice.telmiOS.parameters.debugLogs = fs.existsSync(getPathTelmiOsLoggingFlag(telmiDevice.drive))
+    // Wi-Fi start report of the last boot (script/wifi/wifi_start.sh), shown in the settings
+    telmiDevice.telmiOS.wifiStatus = readText('.wifiStatus')
+    const ip = /^ip: ([0-9.]+)$/m.exec(telmiDevice.telmiOS.wifiStatus)
+    if (ip !== null && isValidToken(telmiDevice.telmiOS.parameters.remoteToken)) {
+      rememberPendingConsole(telmiDevice.telmiOS.parameters.remoteName || 'Telmi', telmiDevice.telmiOS.parameters.remoteToken, ip[1])
+    }
     return telmiDevice
   },
 
@@ -68,11 +74,19 @@ const
     fs.writeFileSync(path.join(saves, '.remoteName'), name + '\n')
     p.remoteToken = token
 
+    rememberPendingConsole(name, token, null)
+  },
+
+  // Console set up from its SD card: its code (and last known IP) let a Wi-Fi scan add it automatically.
+  rememberPendingConsole = (name, token, ip) => {
     try {
       const
         file = getStoresPath('wifi-pending.json'),
-        pending = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file).toString('utf8')).pending || [] : []
-      fs.writeFileSync(file, JSON.stringify({pending: [...pending.filter((x) => x.name !== name), {name, token}]}))
+        pending = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file).toString('utf8')).pending || [] : [],
+        previous = pending.find((x) => x.name === name)
+      fs.writeFileSync(file, JSON.stringify({
+        pending: [...pending.filter((x) => x.name !== name), {name, token, ip: ip || (previous && previous.token === token ? previous.ip : null)}]
+      }))
     } catch (e) {
       // the console can still be added by hand with its code
     }

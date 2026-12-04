@@ -48,7 +48,7 @@ const
   }
 
 // remote: settings of a console reached over Wi-Fi (same settings as with the SD card).
-function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
+function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, onClose}) {
   const
     {getLocale} = useLocale(),
     {addModal, rmModal} = useModal(),
@@ -237,6 +237,12 @@ function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
               <>
                 <h3 className={styles.sectionTitle}>{getLocale('wifi-section')}</h3>
                 <p className={styles.sectionHelp}>{getLocale(remote ? 'wifi-section-help-remote' : 'wifi-section-help')}</p>
+                {
+                  !remote && <>
+                    <p className={styles.sectionHelp}>{getLocale('wifi-status-title')}</p>
+                    <pre className={styles.status}>{wifiStatus || getLocale('wifi-status-none')}</pre>
+                  </>
+                }
                 <InputText label={getLocale('wifi-ssid')}
                            key="wifi-ssid"
                            id="wifi-ssid"
