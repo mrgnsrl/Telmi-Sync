@@ -284,7 +284,7 @@ const fr = {
   'wifi-consoles': 'Consoles Wi-Fi',
   'wifi-add-console': 'Ajouter une console',
   'wifi-add': 'Ajouter',
-  'wifi-transfer-help': 'Sur la console, activez le Wi-Fi puis saisissez son adresse IP et le code d\'accès à 6 chiffres affichés par Telmi OS.',
+  'wifi-transfer-help': 'Le Wi-Fi de la console démarre si Saves/wifi.conf existe sur la carte SD. Le code d\'accès à 6 chiffres est dans Saves/.remoteToken (créé au premier démarrage).',
   'wifi-host': 'Adresse de la console',
   'wifi-code': 'Code d\'accès',
   'wifi-name': 'Nom de la console (facultatif)',
