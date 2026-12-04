@@ -10,6 +10,7 @@ import mainEventRSSFeed from './MainEvents/RSSFeed.js'
 import mainEventTelmiOS from './MainEvents/TelmiOS.js'
 import mainEventTelmiOSStoriesReader from './MainEvents/TelmiOSStories.js'
 import mainEventTelmiWifi from './MainEvents/TelmiWifi.js'
+import mainEventPodcastLibrary from './MainEvents/PodcastLibrary.js'
 import mainEventTelmiOSMusicReader from './MainEvents/TelmiOSMusic.js'
 import mainEventUpdate from './MainEvents/Update.js'
 import mainEventLink from './MainEvents/Link.js'
@@ -53,6 +54,7 @@ function createWindow() {
   mainEventTelmiOS(mainWindow)
   mainEventTelmiOSStoriesReader(mainWindow)
   mainEventTelmiWifi(mainWindow)
+  mainEventPodcastLibrary(mainWindow)
   mainEventTelmiOSMusicReader(mainWindow)
   mainEventUpdate(mainWindow)
   mainEventStudio(mainWindow)

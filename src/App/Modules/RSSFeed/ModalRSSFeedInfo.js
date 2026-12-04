@@ -24,7 +24,7 @@ function ModalRSSFeedInfo({rssFeed, onClose}) {
     [error, setError] = useState(false),
     onAddToStores = useCallback(
       () => {
-        ipcRenderer.send('store-add', {name: rssFeed.title, url: rssFeed.rssFeed, deletable: true})
+        ipcRenderer.send('podcast-follow', {name: rssFeed.title, url: rssFeed.rssFeed})
         onClose()
       },
       [onClose, rssFeed]
@@ -117,7 +117,7 @@ function ModalRSSFeedInfo({rssFeed, onClose}) {
                                  rounded={true}/>
         </ButtonExternalLink>
       }
-      <ButtonIconTextStore text={getLocale('add-rssfeed-to-store')}
+      <ButtonIconTextStore text={getLocale('podcast-follow')}
                            rounded={true}
                            onClick={onAddToStores}/>
     </ButtonsContainer>

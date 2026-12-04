@@ -8,8 +8,11 @@ import ModalElectronTaskVisualizer from '../../../../Components/Electron/Modal/M
 
 import styles from './StoreAudioList.module.scss'
 
+const {ipcRenderer} = window.require('electron')
+
 // "One pack per season" for podcast RSS stores: builds the missing packs and rebuilds those with new episodes.
-function StoreSeasonPacks({store, storeData}) {
+// consoles (optional): online Wi-Fi consoles, to show and send each pack per console
+function StoreSeasonPacks({store, storeData, consoles = [], large = false}) {
   const
     {getLocale} = useLocale(),
     {addModal, rmModal} = useModal(),
@@ -47,6 +50,27 @@ function StoreSeasonPacks({store, storeData}) {
     toUpdate = plan === null ? 0 : plan.filter((p) => p.status === 'update').length,
 
     // keys: only these packs (one season); undefined: every pack to create or update
+    onSendToConsole = useCallback(
+      (c, uuid) => {
+        const story = localStories.find((s) => s.uuid === uuid)
+        if (story === undefined) {
+          return
+        }
+        addModal((key) => {
+          const modal = <ModalElectronTaskVisualizer key={key}
+                                                     taskName="stories-transfer-wifi"
+                                                     taskCancellable={true}
+                                                     dataSent={[c.host, c.token, [story]]}
+                                                     onClose={() => {
+                                                       rmModal(modal)
+                                                       ipcRenderer.send('wifi-consoles-get')
+                                                     }}/>
+          return modal
+        })
+      },
+      [localStories, addModal, rmModal]
+    ),
+
     onBuild = useCallback(
       (keys) => addModal((key) => {
         const
@@ -65,7 +89,7 @@ function StoreSeasonPacks({store, storeData}) {
     return null
   }
 
-  return <div className={styles.seasonPacksContainer}>
+  return <div className={[styles.seasonPacksContainer, large ? styles.seasonPacksLarge : ''].join(' ')}>
     <ul className={styles.seasonPacksList}>
       {
         plan.map((p) => <li key={p.key} className={styles.seasonPacksRow}>
@@ -76,6 +100,23 @@ function StoreSeasonPacks({store, storeData}) {
                 : (p.season === null ? getLocale('season-packs-all') : p.title)
             }
             <span className={styles.seasonPacksCount}>{getLocale('season-packs-episodes', p.count)}</span>
+            {
+              p.uuid && consoles.length > 0 && <span className={styles.seasonPacksConsoles}>
+                {
+                  consoles.map((c) => {
+                    const onConsole = (c.stories || []).find((s) => s.uuid === p.uuid)
+                    const state = onConsole === undefined ? 'missing' : ((onConsole.version || 0) < (p.version || 0) ? 'outdated' : 'ok')
+                    return <button key={c.host}
+                                   className={styles['seasonPacksConsole_' + state]}
+                                   title={getLocale('season-packs-console-' + state)}
+                                   disabled={state === 'ok'}
+                                   onClick={() => onSendToConsole(c, p.uuid)}>
+                      {state === 'ok' ? '✓' : (state === 'outdated' ? '↻' : '+')} {c.name || c.host}
+                    </button>
+                  })
+                }
+              </span>
+            }
           </span>
           {
             p.status === 'uptodate'

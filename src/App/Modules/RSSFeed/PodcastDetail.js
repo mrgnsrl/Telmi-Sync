@@ -1,0 +1,72 @@
+import {useCallback, useEffect, useState} from 'react'
+import {useLocale} from '../../Components/Locale/LocaleHooks.js'
+import {useModal} from '../../Components/Modal/ModalHooks.js'
+import {useElectronEmitter, useElectronListener} from '../../Components/Electron/Hooks/UseElectronEvent.js'
+import StoreSeasonPacks from '../Stores/Store/AudioList/StoreSeasonPacks.js'
+import StoreAudioListContent from '../Stores/Store/AudioList/StoreAudioListContent.js'
+import StoreAudioBuilderProvider from '../Stores/Store/AudioList/Provider/StoreAudioBuilderProvider.js'
+import ModalDialogConfirm from '../../Components/Modal/Templates/ModalDialogs/ModalDialogConfirm.js'
+
+import styles from './Podcasts.module.scss'
+
+const {ipcRenderer} = window.require('electron')
+
+// Page of a followed podcast: its season packs (on the computer and on each Wi-Fi console),
+// and the hand-made pack builder as a secondary option.
+function PodcastDetail({podcast, onBack}) {
+  const
+    {getLocale} = useLocale(),
+    {addModal, rmModal} = useModal(),
+    [storeData, setStoreData] = useState(null),
+    [consoles, setConsoles] = useState([]),
+    [custom, setCustom] = useState(false),
+    store = podcast.store
+
+  useElectronListener('store-remote-data', (data) => setStoreData(data), [setStoreData])
+  useElectronEmitter('store-remote-get', [store])
+  useElectronListener('wifi-consoles-data', (c) => setConsoles(c.filter((x) => x.online)), [setConsoles])
+  useEffect(() => ipcRenderer.send('wifi-consoles-get'), [])
+
+  const onUnfollow = useCallback(
+    () => addModal((key) => {
+      const modal = <ModalDialogConfirm key={key}
+                                        title={getLocale('podcast-unfollow')}
+                                        message={getLocale('podcast-unfollow-confirm', podcast.title)}
+                                        onConfirm={() => {
+                                          ipcRenderer.send('podcast-unfollow', store.url)
+                                          onBack()
+                                        }}
+                                        onClose={() => rmModal(modal)}/>
+      return modal
+    }),
+    [addModal, rmModal, getLocale, podcast.title, store.url, onBack]
+  )
+
+  return <div className={styles.page}>
+    <div className={styles.detailHeader}>
+      <button className={styles.backButton} onClick={onBack}>‹ {getLocale('podcasts-mine')}</button>
+      {podcast.cover && <img className={styles.detailImage} src={podcast.cover} alt=""/>}
+      <div className={styles.detailText}>
+        <h2 className={styles.sectionTitle}>{podcast.title}</h2>
+        <p className={styles.detailDescription}>{podcast.description}</p>
+        <p className={styles.muted}>{getLocale('podcast-episodes', podcast.episodes)}</p>
+      </div>
+      <div className={styles.detailActions}>
+        <button className={styles.secondaryButton} onClick={() => setCustom((v) => !v)}>
+          {getLocale(custom ? 'podcast-season-packs' : 'podcast-custom-pack')}
+        </button>
+        <button className={styles.secondaryButton} onClick={onUnfollow}>{getLocale('podcast-unfollow')}</button>
+      </div>
+    </div>
+    <div className={[styles.section, styles.sectionGrow].join(' ')}>
+      {storeData === null && <p className={styles.muted}>{getLocale('wifi-settings-loading')}</p>}
+      {
+        storeData !== null && storeData.audioList && (custom
+          ? <StoreAudioBuilderProvider><StoreAudioListContent store={store} storeData={storeData}/></StoreAudioBuilderProvider>
+          : <StoreSeasonPacks store={store} storeData={storeData} consoles={consoles} large={true}/>)
+      }
+    </div>
+  </div>
+}
+
+export default PodcastDetail

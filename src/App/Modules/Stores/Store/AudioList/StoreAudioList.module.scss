@@ -272,3 +272,47 @@
 .seasonPacksButtonUpdate {
   background-color: #ffb500;
 }
+
+.seasonPacksLarge {
+  border-top: none;
+  margin-top: 0;
+  align-items: stretch;
+
+  .seasonPacksList {
+    max-height: none;
+  }
+
+  .seasonPacksRow {
+    font-size: 15px;
+    padding: 8px 10px;
+  }
+}
+
+.seasonPacksConsoles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.seasonPacksConsole_ok, .seasonPacksConsole_outdated, .seasonPacksConsole_missing {
+  border: none;
+  border-radius: 10px;
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  color: $black;
+}
+
+.seasonPacksConsole_ok {
+  background-color: #3ecf6e;
+  cursor: default;
+}
+
+.seasonPacksConsole_outdated {
+  background-color: #ffb500;
+}
+
+.seasonPacksConsole_missing {
+  background-color: $white60;
+}
