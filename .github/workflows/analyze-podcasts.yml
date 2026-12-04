@@ -1,0 +1,25 @@
+# Dev tool: checks the "one pack per season" grouping against every podcast of the Telmi list.
+name: Analyze podcast seasons
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/podcast-season-packs]
+    paths:
+      - public/MainEvents/Helpers/PodcastSeasons.js
+      - test/tools/analyze-podcast-seasons.mjs
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: curl -sL -o rss-feed.json https://gist.githubusercontent.com/DantSu/75dfd354b587e7e353302834967e48bc/raw/rss-feed.json
+      - run: node test/tools/analyze-podcast-seasons.mjs rss-feed.json report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: podcast-seasons-report
+          path: report.json
