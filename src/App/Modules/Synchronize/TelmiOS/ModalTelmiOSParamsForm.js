@@ -27,7 +27,7 @@ const
       return 0
     }
     return Math.min(23, parseInt(match[1], 10)) * 60 + Math.min(59, parseInt(match[2], 10))
-  }
+  },
 
   // Same limits as public/MainEvents/Helpers/TelmiOSWifiConfig.js
   checkWifi = (ssid, psk, token) => {
