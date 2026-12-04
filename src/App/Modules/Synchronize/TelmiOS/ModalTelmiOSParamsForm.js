@@ -10,6 +10,10 @@ import InputText from '../../../Components/Form/Input/InputText.js'
 import ModalTitle from '../../../Components/Modal/ModalTitle.js'
 import ModalContent from '../../../Components/Modal/ModalContent.js'
 import Form from '../../../Components/Form/Form.js'
+import ModalFormAlert from '../../../Components/Form/ModalFormAlert.js'
+import {useModal} from '../../../Components/Modal/ModalHooks.js'
+
+import styles from './ModalTelmiOSParamsForm.module.scss'
 
 const
   // Quiet hours are stored in minutes since midnight, edited as HH:MM.
@@ -25,10 +29,29 @@ const
     return Math.min(23, parseInt(match[1], 10)) * 60 + Math.min(59, parseInt(match[2], 10))
   }
 
+  // Same limits as public/MainEvents/Helpers/TelmiOSWifiConfig.js
+  checkWifi = (ssid, psk, token) => {
+    const s = String(ssid || '').trim(), p = String(psk || ''), t = String(token || '').trim()
+    if (s === '') {
+      return null
+    }
+    if (s.length > 32 || /["\r\n]/.test(s)) {
+      return 'wifi-ssid-invalid'
+    }
+    if (p !== '' && (p.length < 8 || p.length > 63 || /["\r\n]/.test(p))) {
+      return 'wifi-password-invalid'
+    }
+    if (t !== '' && !/^\d{6}$/.test(t)) {
+      return 'wifi-code-invalid'
+    }
+    return null
+  }
+
 // remote: settings of a console reached over Wi-Fi (no boot picture choice there).
 function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
   const
     {getLocale} = useLocale(),
+    {addModal, rmModal} = useModal(),
     inputRef0 = useRef(),
     inputRef1 = useRef(),
     inputRef2 = useRef(),
@@ -44,7 +67,12 @@ function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
     inputRef12 = useRef(),
     inputRef13 = useRef(),
     inputRef14 = useRef(),
-    inputRef15 = useRef()
+    inputRef15 = useRef(),
+    debugRef = useRef(),
+    wifiSsidRef = useRef(),
+    wifiPasswordRef = useRef(),
+    remoteNameRef = useRef(),
+    remoteTokenRef = useRef()
   return <ModalLayoutPadded isClosable={true}
                             onClose={onClose}>
     <ModalTitle>{getLocale('telmios-parameters')} :</ModalTitle>
@@ -168,6 +196,43 @@ function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
                         step={1}
                         unit="%"
                         ref={inputRef15}/>
+            <InputCheckbox label={getLocale('debug-logs')}
+                           key="debug-logs"
+                           id="debug-logs"
+                           defaultValue={parameters.debugLogs === true}
+                           ref={debugRef}/>
+            {
+              !remote && <>
+                <h3 className={styles.sectionTitle}>{getLocale('wifi-section')}</h3>
+                <p className={styles.sectionHelp}>{getLocale('wifi-section-help')}</p>
+                <InputText label={getLocale('wifi-ssid')}
+                           key="wifi-ssid"
+                           id="wifi-ssid"
+                           type="text"
+                           defaultValue={parameters.wifiSsid || ''}
+                           ref={wifiSsidRef}/>
+                <InputText label={getLocale('wifi-password')}
+                           key="wifi-password"
+                           id="wifi-password"
+                           type="password"
+                           defaultValue={parameters.wifiPassword || ''}
+                           ref={wifiPasswordRef}/>
+                <InputText label={getLocale('wifi-name')}
+                           key="wifi-console-name"
+                           id="wifi-console-name"
+                           type="text"
+                           placeholder="Telmi"
+                           defaultValue={parameters.remoteName || ''}
+                           ref={remoteNameRef}/>
+                <InputText label={getLocale('wifi-code-optional')}
+                           key="wifi-console-code"
+                           id="wifi-console-code"
+                           type="text"
+                           placeholder="123456"
+                           defaultValue={parameters.remoteToken || ''}
+                           ref={remoteTokenRef}/>
+              </>
+            }
             {!remote && <InputSelect label={getLocale('change-boot-splashscreen')}
                          key="boot-splashscreen"
                          id="boot-splashscreen"
@@ -200,9 +265,19 @@ function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
                                        inputRef13,
                                        inputRef14,
                                        inputRef15,
-                                       ...(remote ? [] : [inputRef11])
+                                       debugRef,
+                                       ...(remote ? [] : [inputRef11, wifiSsidRef, wifiPasswordRef, remoteNameRef, remoteTokenRef])
                                      ],
                                      (values) => {
+                                       const wifiError = remote ? null : checkWifi(values[17], values[18], values[20])
+                                       if (wifiError !== null) {
+                                         return addModal((key) => {
+                                           const modal = <ModalFormAlert key={key}
+                                                                         message={getLocale(wifiError)}
+                                                                         onClose={() => rmModal(modal)}/>
+                                           return modal
+                                         })
+                                       }
                                        onValidate({
                                          ...parameters,
                                          audioVolumeStartup: values[0] / 100,
@@ -220,7 +295,14 @@ function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
                                          quietHoursStart: timeToMinutes(values[12]),
                                          quietHoursEnd: timeToMinutes(values[13]),
                                          quietHoursVolumeMax: Number(values[14]) / 100,
-                                         ...(remote ? {} : {bootSplashscreen: values[15]})
+                                         debugLogs: values[15] === true,
+                                         ...(remote ? {} : {
+                                           bootSplashscreen: values[16],
+                                           wifiSsid: String(values[17] || '').trim(),
+                                           wifiPassword: String(values[18] || ''),
+                                           remoteName: String(values[19] || '').trim(),
+                                           remoteToken: String(values[20] || '').trim()
+                                         })
                                        })
                                        onClose()
                                      }

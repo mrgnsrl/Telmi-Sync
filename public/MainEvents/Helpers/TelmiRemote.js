@@ -13,7 +13,7 @@ const
     'audioVolumeStartup', 'audioVolumeMax', 'screenBrightnessStartup', 'screenBrightnessMax',
     'screenOnInactivityTime', 'screenOffInactivityTime', 'musicInactivityTime', 'sleepTimerMinutes',
     'quietHoursStart', 'quietHoursEnd', 'quietHoursVolumeMax',
-    'storyDisplayTiles', 'storyDisableNightMode', 'storyDisableTimeline', 'musicDisableRepeatModes'
+    'storyDisplayTiles', 'storyDisableNightMode', 'storyDisableTimeline', 'musicDisableRepeatModes', 'debugLogs'
   ],
 
   parseHost = (input) => {
@@ -90,6 +90,7 @@ const
   uploadFile = (remote, relPath, localFile) =>
     request(remote, 'PUT', '/api/upload', {path: relPath}, fs.createReadStream(localFile), fs.statSync(localFile).size),
 
+  getLogs = (remote) => request(remote, 'GET', '/api/logs'),
   listMusic = (remote) => request(remote, 'GET', '/api/list', {type: 'music'}),
 
   // Sends one track (Artist_Album_Track_Title.mp3 + its .png cover) to the console Music folder.
@@ -231,6 +232,7 @@ export {
   listStoryFiles,
   transferStory,
   listMusic,
+  getLogs,
   transferMusic,
   missingMusic,
   clearUpdate,

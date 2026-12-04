@@ -68,3 +68,14 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+
+.logs {
+  max-height: 300px;
+  overflow: auto;
+  padding: 8px;
+  border-radius: 6px;
+  background-color: $black40;
+  font-size: 11px;
+  white-space: pre-wrap;
+  user-select: text;
+}

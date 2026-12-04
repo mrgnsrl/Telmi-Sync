@@ -1,0 +1,12 @@
+@use "src/App/variables" as *;
+
+.sectionTitle {
+  margin: 20px 0 4px;
+  font-size: 18px;
+}
+
+.sectionHelp {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: $white60;
+}

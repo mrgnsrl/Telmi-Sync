@@ -1,5 +1,12 @@
 import * as path from 'path'
 import * as fs from 'fs'
+import {getStoresPath} from './AppPaths.js'
+import {buildWifiConf, generateToken, isValidPassword, isValidSsid, isValidToken, parseWifiConf} from './TelmiOSWifiConfig.js'
+
+const
+  WIFI_KEYS = ['wifiSsid', 'wifiPassword', 'remoteToken', 'remoteName', 'debugLogs'],
+  // Debug mode = presence of this file: Telmi OS then writes its logs in .tmp_update/logs
+  getPathTelmiOsLoggingFlag = (drive) => path.join(drive, '.tmp_update', 'config', '.logging')
 
 const
   getPathTelmiOsParameters = (drive) => {
@@ -17,16 +24,78 @@ const
     } else {
       telmiDevice.telmiOS.parameters.bootSplashscreen = ''
     }
+    // Wi-Fi of the console (fork mrgnsrl)
+    const
+      saves = path.join(telmiDevice.drive, 'Saves'),
+      readText = (file) => fs.existsSync(path.join(saves, file)) ? fs.readFileSync(path.join(saves, file)).toString('utf8').trim() : '',
+      wifi = parseWifiConf(readText('wifi.conf'))
+    telmiDevice.telmiOS.parameters.wifiSsid = wifi.ssid
+    telmiDevice.telmiOS.parameters.wifiPassword = wifi.psk
+    telmiDevice.telmiOS.parameters.remoteToken = readText('.remoteToken')
+    telmiDevice.telmiOS.parameters.remoteName = readText('.remoteName')
+    telmiDevice.telmiOS.parameters.debugLogs = fs.existsSync(getPathTelmiOsLoggingFlag(telmiDevice.drive))
     return telmiDevice
+  },
+
+  /**
+   * Writes the Wi-Fi network, access code and console name on the SD card. An empty network name
+   * removes the Wi-Fi settings (Wi-Fi stays off). The code and name are also kept on the computer
+   * so the console is added automatically when a Wi-Fi scan finds it.
+   */
+  saveTelmiOSWifi = (telmiDevice) => {
+    const
+      p = telmiDevice.telmiOS.parameters,
+      saves = path.join(telmiDevice.drive, 'Saves'),
+      ssid = String(p.wifiSsid || '').trim(),
+      psk = String(p.wifiPassword || '')
+
+    if (p.wifiSsid === undefined) {
+      return
+    }
+    fs.mkdirSync(saves, {recursive: true})
+    if (ssid === '') {
+      fs.rmSync(path.join(saves, 'wifi.conf'), {force: true})
+      return
+    }
+    if (!isValidSsid(ssid) || !isValidPassword(psk)) {
+      return
+    }
+    const
+      token = isValidToken(p.remoteToken) ? String(p.remoteToken) : generateToken(),
+      name = String(p.remoteName || '').trim().substring(0, 32) || 'Telmi'
+    fs.writeFileSync(path.join(saves, 'wifi.conf'), buildWifiConf(ssid, psk))
+    fs.writeFileSync(path.join(saves, '.remoteToken'), token + '\n')
+    fs.writeFileSync(path.join(saves, '.remoteName'), name + '\n')
+    p.remoteToken = token
+
+    try {
+      const
+        file = getStoresPath('wifi-pending.json'),
+        pending = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file).toString('utf8')).pending || [] : []
+      fs.writeFileSync(file, JSON.stringify({pending: [...pending.filter((x) => x.name !== name), {name, token}]}))
+    } catch (e) {
+      // the console can still be added by hand with its code
+    }
   },
 
   saveTelmiOSParameters = (telmiDevice) => {
     const parameters = {...telmiDevice.telmiOS.parameters}
     delete parameters.bootSplashscreen
+    WIFI_KEYS.forEach((k) => delete parameters[k])
     fs.writeFileSync(getPathTelmiOsParameters(telmiDevice.drive), JSON.stringify(parameters))
+    if (typeof telmiDevice.telmiOS.parameters.debugLogs === 'boolean') {
+      const flag = getPathTelmiOsLoggingFlag(telmiDevice.drive)
+      if (telmiDevice.telmiOS.parameters.debugLogs) {
+        fs.mkdirSync(path.dirname(flag), {recursive: true})
+        fs.writeFileSync(flag, '')
+      } else {
+        fs.rmSync(flag, {force: true})
+      }
+    }
+    saveTelmiOSWifi(telmiDevice)
     if(telmiDevice.telmiOS.parameters.bootSplashscreen !== '') {
       fs.writeFileSync(getPathTelmiOsFlashLogo(telmiDevice.drive), telmiDevice.telmiOS.parameters.bootSplashscreen)
     }
   }
 
-export {readTelmiOSParameters, saveTelmiOSParameters}
+export {readTelmiOSParameters, saveTelmiOSParameters, saveTelmiOSWifi}

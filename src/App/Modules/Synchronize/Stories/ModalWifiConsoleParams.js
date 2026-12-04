@@ -24,7 +24,8 @@ const DEFAULT_PARAMETERS = {
   storyDisplayTiles: false,
   storyDisableNightMode: false,
   storyDisableTimeline: false,
-  musicDisableRepeatModes: false
+  musicDisableRepeatModes: false,
+  debugLogs: false
 }
 
 // Settings of a console reached over Wi-Fi: reads them, then reuses the SD card settings form.

@@ -6,7 +6,7 @@ import runProcess from './Processes/RunProcess.js'
 import {getStoresPath} from './Helpers/AppPaths.js'
 import {getLatestTelmiOSUpdate} from './Helpers/ForkReleases.js'
 import {isNewerVersion, versionStringToObject} from './Helpers/Version.js'
-import {candidateHosts, getInfo, getParameters, hostKey, listMusic, listStories, parseHost, scanConsoles, setName, setParameters, setTime} from './Helpers/TelmiRemote.js'
+import {candidateHosts, getInfo, getLogs, getParameters, hostKey, listMusic, listStories, parseHost, scanConsoles, setName, setParameters, setTime} from './Helpers/TelmiRemote.js'
 
 const CONSOLES_FILE = 'wifi-consoles.json'
 
@@ -223,6 +223,18 @@ function mainEventTelmiWifi(mainWindow) {
     }
   })
 
+  ipcMain.on('wifi-console-logs-get', async (event, host) => {
+    const c = findConsole(host)
+    try {
+      if (c === undefined) {
+        throw new Error('not found')
+      }
+      mainWindow.webContents.send('wifi-console-logs-data', host, await getLogs(toRemote(c)), null)
+    } catch (e) {
+      mainWindow.webContents.send('wifi-console-logs-data', host, null, e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable')
+    }
+  })
+
   ipcMain.on('wifi-console-parameters-set', async (event, host, parameters) => {
     const c = findConsole(host)
     try {
@@ -236,11 +248,33 @@ function mainEventTelmiWifi(mainWindow) {
     }
   })
 
+  // Consoles set up from their SD card in Telmi Sync: their code is known, they are added automatically.
+  const readPending = () => {
+    try {
+      return JSON.parse(fs.readFileSync(getStoresPath('wifi-pending.json')).toString('utf8')).pending || []
+    } catch (e) {
+      return []
+    }
+  }
+
   ipcMain.on('wifi-consoles-scan', async () => {
     const
       saved = readConsoles().map((c) => c.host),
-      found = await scanConsoles(candidateHosts(os.networkInterfaces()))
-    mainWindow.webContents.send('wifi-consoles-scan-data', found.filter((f) => !saved.includes(f.host)))
+      found = (await scanConsoles(candidateHosts(os.networkInterfaces()))).filter((f) => !saved.includes(f.host)),
+      pending = readPending(),
+      remaining = []
+
+    for (const f of found) {
+      const p = pending.find((x) => x.name === f.name)
+      const probed = p === undefined ? null : await probe({host: f.host, token: p.token, name: f.name})
+      if (probed !== null && probed.online) {
+        writeConsoles([...readConsoles().filter((c) => c.host !== f.host), {host: f.host, token: p.token, name: f.name}])
+      } else {
+        remaining.push(f)
+      }
+    }
+    mainWindow.webContents.send('wifi-consoles-scan-data', remaining)
+    sendConsoles()
   })
 }
 

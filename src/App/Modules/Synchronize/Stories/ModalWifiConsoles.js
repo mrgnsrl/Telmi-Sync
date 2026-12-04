@@ -13,6 +13,7 @@ import ButtonIconTextCheck from '../../../Components/Buttons/IconsTexts/ButtonIc
 import ModalElectronTaskVisualizer from '../../../Components/Electron/Modal/ModalElectronTaskVisualizer.js'
 import ModalWifiConsoleForm from './ModalWifiConsoleForm.js'
 import ModalWifiConsoleParams from './ModalWifiConsoleParams.js'
+import ModalWifiConsoleLogs from './ModalWifiConsoleLogs.js'
 
 import styles from './WifiConsoles.module.scss'
 
@@ -143,6 +144,14 @@ function ModalWifiConsoles({selectedStories = [], setSelectedStories = noop, onC
       [addModal, rmModal]
     ),
 
+    onLogs = useCallback(
+      (c) => addModal((key) => {
+        const modal = <ModalWifiConsoleLogs key={key} console={c} onClose={() => rmModal(modal)}/>
+        return modal
+      }),
+      [addModal, rmModal]
+    ),
+
     onSettings = useCallback(
       (c) => addModal((key) => {
         const modal = <ModalWifiConsoleParams key={key}
@@ -211,6 +220,8 @@ function ModalWifiConsoles({selectedStories = [], setSelectedStories = noop, onC
                 <div className={styles.actions}>
                   <ButtonIconTextCheck text={getLocale('wifi-settings')}
                                        onClick={() => onSettings(c)}/>
+                  <ButtonIconTextCheck text={getLocale('wifi-logs')}
+                                       onClick={() => onLogs(c)}/>
                   {
                     cmp.outdated.length > 0 &&
                     <ButtonIconTextCheck text={getLocale('wifi-update-n', cmp.outdated.length)}
