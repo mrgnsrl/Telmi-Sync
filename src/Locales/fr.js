@@ -359,6 +359,8 @@ const fr = {
   'wifi-shutdown': 'Éteindre',
   'wifi-reboot-confirm': 'Redémarrer {0} ? La lecture en cours est sauvegardée.',
   'wifi-shutdown-confirm': 'Éteindre {0} ? La lecture en cours est sauvegardée. Il faudra la rallumer à la main.',
+  'wifi-status-title': 'Démarrage du Wi-Fi au dernier allumage de la console :',
+  'wifi-status-none': 'Aucun rapport : la console n\'a pas encore démarré avec le Wi-Fi configuré (ou n\'a pas la version Telmi OS du fork).',
   'stories-create-pack': 'Créer le pack d\'histoires',
   'stories-pack-to-create': 'Mon pack d\'histoires à créer',
 

@@ -27,6 +27,7 @@ function TelmiOSDetected ({telmiOS, onTransfer, children}) {
           (key) => {
             const modal = <ModalTelmiOSParamsForm key={key}
                                                   parameters={telmiOS.telmiOS.parameters}
+                                                  wifiStatus={telmiOS.telmiOS.wifiStatus}
                                                   onValidate={(params) => {
                                                     telmiOS.telmiOS.parameters = params
                                                     ipcRenderer.send('telmios-save-parameters', telmiOS)
