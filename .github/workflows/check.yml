@@ -1,0 +1,20 @@
+# Fork mrgnsrl: compiles the React UI (eslint errors included) and runs the tests at each push.
+name: Check
+
+on:
+  push:
+    branches: [feature/podcast-season-packs]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test test/PodcastSeasons.test.mjs test/TelmiRemote.test.mjs test/TelmiOSWifiConfig.test.mjs
+      - run: yarn install --frozen-lockfile --ignore-scripts || yarn install --ignore-scripts
+      - name: Build the UI (warnings are errors, like in CI)
+        run: CI=true npx react-scripts build
