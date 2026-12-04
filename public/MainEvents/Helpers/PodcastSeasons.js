@@ -38,17 +38,37 @@ const
   // Used only when no episode has a season tag and every non-bonus title carries one.
   TITLE_SEASON = /(?:\bsaison|\bseason|\bs)\s*0*(\d{1,2})(?=\b|\s*[ée]p|\s*e\d)/i,
 
+  TITLE_EPISODE = /(?:\b[ée]p(?:isode)?\.?|\bs\d{1,2}\s*e)\s*0*(\d{1,3})\b/i,
+
+  titleSeason = (e) => {
+    const m = TITLE_SEASON.exec(e.title || '')
+    return m ? parseInt(m[1], 10) : null
+  },
+
+  /**
+   * Many feeds tag seasons badly (everything in season 1, or no tag) while titles say "[S09 - EP05]".
+   * Titles win when at least 70 % of the episodes carry a season in their title and
+   * they name more seasons than the tags do. The episode number is then read from the title too.
+   */
   withSeasonsFromTitles = (episodes) => {
-    if (episodes.some((e) => parseInteger(e.season) !== null)) {
+    if (!episodes.length) {
       return episodes
     }
-    const regular = episodes.filter((e) => e.episodeType !== 'bonus')
-    if (!regular.length || !regular.every((e) => TITLE_SEASON.test(e.title || ''))) {
+    const
+      withTitleSeason = episodes.filter((e) => titleSeason(e) !== null),
+      titleSeasons = new Set(withTitleSeason.map(titleSeason)),
+      tagSeasons = new Set(episodes.map((e) => parseInteger(e.season)).filter((v) => v !== null))
+
+    if (withTitleSeason.length < episodes.length * 0.7 || titleSeasons.size <= tagSeasons.size) {
       return episodes
     }
     return episodes.map((e) => {
-      const m = TITLE_SEASON.exec(e.title || '')
-      return m ? {...e, season: m[1]} : e
+      const
+        season = titleSeason(e),
+        ep = TITLE_EPISODE.exec(e.title || '')
+      return season === null
+        ? {...e, season: null, episode: null}
+        : {...e, season: String(season), episode: ep ? ep[1] : null, episodeType: 'full'} // titled S/EP: a regular episode
     })
   },
 

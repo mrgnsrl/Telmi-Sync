@@ -54,3 +54,23 @@ test('update keeps uuid and bumps version', () => {
   assert.equal(buildSeasonAudioList({...p, record: null}, {cover: 'c'}, {uuid: 'n'}).version, 1)
   assert.equal(episodeId({download: 'd'}), 'd')
 })
+
+test('titles win over wrong season tags (Grimm Academie style)', () => {
+  const eps = []
+  for (let s = 1; s <= 9; s++) {
+    for (let e = 1; e <= 3; e++) {
+      eps.push(ep(s * 10 + e, 1, {title: 'Histoire [S0' + s + ' - EP0' + (4 - e) + ']', episode: String(s * 10 + e)}))
+    }
+  }
+  eps.push(ep(99, undefined, {title: 'Hors-série de Noël', episodeType: 'bonus'}))
+  eps.push(ep(98, undefined, {title: 'Un épisode sans saison'}))
+  const g = groupBySeason(eps)
+  assert.deepEqual(g.map((x) => x.season), [1, 2, 3, 4, 5, 6, 7, 8, 9, 'extra'])
+  assert.deepEqual(g[0].episodes.map((e) => e.title), ['Histoire [S01 - EP01]', 'Histoire [S01 - EP02]', 'Histoire [S01 - EP03]'])
+  assert.equal(g[9].episodes.length, 2)
+})
+
+test('episodes tagged bonus but titled with a season go to that season', () => {
+  const eps = [1, 2, 3].map((n) => ep(n, undefined, {title: 'X [S0' + n + ' - EP01]', episodeType: 'bonus'}))
+  assert.deepEqual(groupBySeason(eps).map((x) => x.season), [1, 2, 3])
+})
