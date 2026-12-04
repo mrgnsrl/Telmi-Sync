@@ -23,7 +23,9 @@ function StoreSeasonPacks({store, storeData}) {
           season: getLocale('season-packs-season'),
           extra: getLocale('season-packs-extra'),
           quarter: getLocale('season-packs-quarter'),
-          undated: getLocale('season-packs-undated')
+          undated: getLocale('season-packs-undated'),
+          quarterSpoken: getLocale('season-packs-quarter-spoken'),
+          months: getLocale('season-packs-months').split(',')
         }
       }),
       [getLocale]

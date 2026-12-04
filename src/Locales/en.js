@@ -361,6 +361,8 @@ const en = {
   'wifi-shutdown-confirm': 'Turn off {0}? Current playback is saved. It will have to be turned on by hand.',
   'wifi-status-title': 'Wi-Fi start at the last console boot:',
   'wifi-status-none': 'No report yet: the console has not booted with Wi-Fi configured (or does not run the fork Telmi OS).',
+  'season-packs-quarter-spoken': 'quarter',
+  'season-packs-months': 'January,February,March,April,May,June,July,August,September,October,November,December',
   'stories-create-pack': 'Create the stories pack',
   'stories-pack-to-create': 'My stories pack to create',
 

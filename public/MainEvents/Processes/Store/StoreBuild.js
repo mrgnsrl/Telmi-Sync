@@ -206,7 +206,7 @@ const
             childNodes = audioListToNodes(audio, acc.txtToAudio, acc.imgToPath, acc.audioToPath, keyAudio),
             txtToAudio1 = audio.title === '' ? childNodes.txtToAudio : audioListToNodesAddFiles(
               childNodes.txtToAudio,
-              audio.title,
+              audio.ttsTitle || audio.title, // ttsTitle: text read aloud when it differs from the title shown
               's' + keyAudio + '.mp3'
             ),
             txtToAudio2 = audio.question === '' ? txtToAudio1 : audioListToNodesAddFiles(
@@ -298,7 +298,7 @@ const
               notes: stripHtmlTags(audio.description),
             }
           },
-          txtToAudio: audio.title === '' ? acc.txtToAudio : audioListToNodesAddFiles(acc.txtToAudio, audio.title, 's' + keyAudio + '.mp3'),
+          txtToAudio: audio.title === '' ? acc.txtToAudio : audioListToNodesAddFiles(acc.txtToAudio, audio.ttsTitle || audio.title, 's' + keyAudio + '.mp3'),
           imgToPath: audioListToNodesAddFiles(
             acc.imgToPath,
             audio.image,
@@ -336,6 +336,8 @@ function main(jsonPath) {
         version: audioList.version || 0,
         age: audioList.age,
       },
+      // pack name read aloud on the console (audioList.ttsTitle when it differs from the title shown)
+      titleTts = audioList.ttsTitle || metadata.title,
       finalPath = getStoriesPath(generateDirNameStory(metadata.title, metadata.uuid, metadata.age, metadata.category)),
       // An update is built aside then swapped in, so a failed build keeps the previous pack.
       dstPath = audioList.update === true ? path.join(tmpFolder, 'pack') : finalPath,
@@ -443,7 +445,7 @@ function main(jsonPath) {
                   index,
                   countFiles,
                   (index) => convertTextToSpeech(
-                    [metadata.title, ...ttsTexts],
+                    [titleTts, ...ttsTexts],
                     index,
                     countFiles,
                     (index, txtToWave) => {
@@ -453,7 +455,7 @@ function main(jsonPath) {
                             srcTts: [...acc.srcTts, ...audioListNodes.txtToAudio[text].map(() => txtToWave[text])],
                             dstTts: [...acc.dstTts, ...audioListNodes.txtToAudio[text].map((v) => path.join(dstPathAudio, v))]
                           }),
-                          {srcTts: [txtToWave[metadata.title]], dstTts: [path.join(dstPath, 'title.mp3')]}
+                          {srcTts: [txtToWave[titleTts]], dstTts: [path.join(dstPath, 'title.mp3')]}
                         ),
                         storiesAudio = Object.keys(audioListNodes.audioToPath).reduce(
                           (acc, storyUrl) => ({

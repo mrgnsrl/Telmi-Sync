@@ -166,6 +166,40 @@ const
     return m !== null ? m[2] + '/' + m[1] : part
   },
 
+  // Text read aloud by the console: no "[S09 - EP05]", "S01E05", "Saison 2 -" or "Ep. 3 :" markers,
+  // no parenthesised subtitle in the podcast name, pauses as commas.
+  spokenEpisodeTitle = (title) => {
+    const spoken = String(title || '')
+      .replace(/[[(]\s*s\s*\d{1,2}\s*[-–—_.:]?\s*(?:e|ep|[ée]pisode)\.?\s*\d{1,3}\s*[\])]/ig, ' ')
+      .replace(/\bs\d{1,2}\s*e\d{1,3}\b/ig, ' ')
+      .replace(/^\s*(?:saison|season)\s*\d{1,2}\s*[-–—:,.]?\s*/i, '')
+      .replace(/^\s*(?:[ée]pisode|ep)\.?\s*\d{1,3}\s*[-–—:,.]\s*/i, '')
+      .replace(/\s*[-–—|]\s*$/, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim()
+    return spoken === '' ? String(title || '').trim() : spoken
+  },
+
+  spokenPackTitle = (storeTitle, season, labels = {}, part = null) => {
+    const
+      name = String(storeTitle || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s{2,}/g, ' ').trim() || storeTitle,
+      seasonName = season === null ? null : (season === 'extra' ? (labels.extra || 'Hors saison') : (labels.season || 'Saison') + ' ' + season),
+      partName = part === null ? null : spokenPart(part, labels)
+    return [name, seasonName, partName].filter((v) => v !== null).join(', ')
+  },
+
+  spokenPart = (part, labels = {}) => {
+    const q = /^(\d{4})-q(\d)$/.exec(part)
+    if (q !== null) {
+      return (labels.quarterSpoken || 'trimestre') + ' ' + q[2] + ' ' + q[1]
+    }
+    const m = /^(\d{4})-(\d{2})$/.exec(part)
+    if (m !== null) {
+      return (labels.months || ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'])[parseInt(m[2], 10) - 1] + ' ' + m[1]
+    }
+    return partLabel(part, labels)
+  },
+
   seasonKey = (storeUrl, season, part = null) =>
     storeUrl + '#' + (season === null ? 'all' : season) + (part === null ? '' : '#' + part),
 
@@ -216,8 +250,10 @@ const
       id: planItem.key,
       title: planItem.title,
       question: options.question || '',
+      ttsTitle: spokenPackTitle(options.storeTitle || storeInfo.title || planItem.title, planItem.season, options.labels || {}, planItem.part === undefined ? null : planItem.part),
       audio: planItem.episodes.map((e) => ({
         title: e.title || '',
+        ttsTitle: spokenEpisodeTitle(e.title),
         image: e.image || storeInfo.cover,
         download: e.download,
         description: e.description || ''
@@ -257,6 +293,8 @@ export {
   seasonTitle,
   splitByDate,
   partLabel,
+  spokenEpisodeTitle,
+  spokenPackTitle,
   planSeasonPacks,
   planToBuild,
   buildSeasonAudioList,
