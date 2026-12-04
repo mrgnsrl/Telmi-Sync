@@ -6,6 +6,24 @@ import runProcess from './Processes/RunProcess.js'
 import * as path from 'path'
 import {rmFile} from './Helpers/Files.js'
 import {stripHtmlTags} from './Helpers/Strings.js'
+import {buildSeasonAudioList, makeRecord, planSeasonPacks, planToBuild} from './Helpers/PodcastSeasons.js'
+
+const SEASON_PACKS_FILE = 'season-packs.json'
+
+const
+  readSeasonPacks = () => {
+    try {
+      const data = JSON.parse(fs.readFileSync(getStoresPath(SEASON_PACKS_FILE)).toString('utf8'))
+      return typeof data.packs === 'object' && data.packs !== null ? data.packs : {}
+    } catch (e) {
+      return {}
+    }
+  },
+  writeSeasonPack = (key, record) => {
+    const packs = readSeasonPacks()
+    packs[key] = record
+    fs.writeFileSync(getStoresPath(SEASON_PACKS_FILE), JSON.stringify({packs}))
+  }
 
 const checkStore = (store) => {
   return typeof store === 'object' && store !== null &&
@@ -207,7 +225,14 @@ function mainEventStores(mainWindow) {
                           created_at: getFirstArrayElement(v.pubDate) || '1970-01-01T00:00:00.000Z',
                           updated_at: getFirstArrayElement(v.pubDate) || '1970-01-01T00:00:00.000Z',
                           uuid: '',
-                          version: 0
+                          version: 0,
+                          guid: (() => {
+                            const g = getFirstArrayElement(v.guid)
+                            return typeof g === 'string' ? g : ((g && g._) || '')
+                          })(),
+                          season: getFirstArrayElement(v['itunes:season']) || null,
+                          episode: getFirstArrayElement(v['itunes:episode']) || null,
+                          episodeType: episodeType || 'full'
                         }]
                     },
                     []
@@ -323,6 +348,77 @@ function mainEventStores(mainWindow) {
     async () => {
       if (buildTaskRunning !== null) {
         buildTaskRunning.process.kill()
+      }
+    }
+  )
+
+  // One pack per podcast season, rebuilt when new episodes are published.
+  const seasonPlan = (storeUrl, storeInfo, episodes, localUuids, options) => planSeasonPacks(
+    storeUrl,
+    storeInfo.title,
+    episodes,
+    Object.fromEntries(Object.entries(readSeasonPacks()).filter(([, r]) => r.storeUrl === storeUrl)),
+    Array.isArray(localUuids) ? localUuids : null,
+    options.labels || {}
+  )
+
+  ipcMain.on(
+    'season-packs-plan-get',
+    async (event, storeUrl, storeInfo, episodes, localUuids, options) => {
+      const plan = seasonPlan(storeUrl, storeInfo, episodes, localUuids, options || {})
+      mainWindow.webContents.send(
+        'season-packs-plan-data',
+        storeUrl,
+        plan.map((p) => ({key: p.key, season: p.season, title: p.title, status: p.status, count: p.episodes.length, newCount: p.newCount}))
+      )
+    }
+  )
+
+  let seasonTaskRunning = null, seasonCancelled = false
+  const runSeasonBuild = (storeUrl, storeInfo, queue, options) => {
+    if (seasonCancelled || !queue.length) {
+      seasonTaskRunning = null
+      mainWindow.webContents.send('season-packs-build-task', '', '', 0, 0)
+      return ipcMain.emit('local-stories-get')
+    }
+
+    const
+      planItem = queue.shift(),
+      audioList = buildSeasonAudioList(planItem, storeInfo, {...options, uuid: 'fffffd-' + Date.now().toString(16) + queue.length}),
+      pathJson = path.join(initTmpPath('store'), 'season-pack-builder.json')
+
+    mainWindow.webContents.send('season-packs-build-task', audioList.title, 'initialize', 0, 1)
+    mainWindow.webContents.send('season-packs-build-waiting', queue.map((p) => ({title: p.title})))
+
+    rmFile(pathJson)
+    fs.writeFileSync(pathJson, JSON.stringify(audioList))
+
+    seasonTaskRunning = runProcess(
+      mainWindow,
+      path.join('Store', 'StoreBuild.js'),
+      [pathJson],
+      () => writeSeasonPack(planItem.key, makeRecord(storeUrl, planItem, audioList)),
+      (message, current, total) => mainWindow.webContents.send('season-packs-build-task', audioList.title, message, current, total),
+      (error) => mainWindow.webContents.send('season-packs-build-error', audioList.title, error),
+      () => runSeasonBuild(storeUrl, storeInfo, queue, options)
+    )
+  }
+
+  ipcMain.on(
+    'season-packs-build',
+    async (event, storeUrl, storeInfo, episodes, localUuids, options) => {
+      seasonCancelled = false
+      const opts = options || {}
+      runSeasonBuild(storeUrl, storeInfo, planToBuild(seasonPlan(storeUrl, storeInfo, episodes, localUuids, opts)), opts)
+    }
+  )
+
+  ipcMain.on(
+    'season-packs-build-cancel',
+    async () => {
+      seasonCancelled = true
+      if (seasonTaskRunning !== null) {
+        seasonTaskRunning.process.kill()
       }
     }
   )

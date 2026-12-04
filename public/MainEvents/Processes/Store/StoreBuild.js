@@ -329,14 +329,16 @@ function main(jsonPath) {
       audioList = JSON.parse(fs.readFileSync(jsonPath).toString('utf-8')),
       metadata = {
         title: audioList.title,
-        uuid: 'fffffd-' + Date.now().toString(16),
+        uuid: audioList.uuid || ('fffffd-' + Date.now().toString(16)),
         image: 'cover.png',
         category: audioList.category,
         description: audioList.description,
-        version: 0,
+        version: audioList.version || 0,
         age: audioList.age,
       },
-      dstPath = getStoriesPath(generateDirNameStory(metadata.title, metadata.uuid, metadata.age, metadata.category)),
+      finalPath = getStoriesPath(generateDirNameStory(metadata.title, metadata.uuid, metadata.age, metadata.category)),
+      // An update is built aside then swapped in, so a failed build keeps the previous pack.
+      dstPath = audioList.update === true ? path.join(tmpFolder, 'pack') : finalPath,
       dstPathImages = path.join(dstPath, 'images'),
       dstPathAudio = path.join(dstPath, 'audios'),
       flatAudioList = audioListToFlatArray(audioList),
@@ -482,6 +484,11 @@ function main(jsonPath) {
                               fs.writeFileSync(path.join(dstPath, 'nodes.json'), JSON.stringify(nodes))
                               fs.writeFileSync(path.join(dstPath, 'notes.json'), JSON.stringify(notes))
                               fs.writeFileSync(path.join(dstPath, 'metadata.json'), JSON.stringify(metadata))
+                              if (dstPath !== finalPath) {
+                                rmDirectory(finalPath)
+                                fs.cpSync(dstPath, finalPath, {recursive: true})
+                                rmDirectory(dstPath)
+                              }
                               process.stdout.write('success')
                             })
                             .catch(() => process.stderr.write('file-not-found'))

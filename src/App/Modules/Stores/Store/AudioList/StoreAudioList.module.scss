@@ -203,3 +203,21 @@
 .storeBuilderItemTitleCategory {
   font-weight: bold;
 }
+.seasonPacksContainer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 5px;
+  margin-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.seasonPacksSummary {
+  margin: 0 0 8px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.seasonPacksItem {
+  display: block;
+}

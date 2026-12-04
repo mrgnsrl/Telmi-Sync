@@ -10,6 +10,7 @@ import ButtonExternalLink from '../../../../Components/Link/ButtonExternalLink.j
 import ButtonIconTextDownload from '../../../../Components/Buttons/IconsTexts/ButtonIconTextDownload.js'
 import StoreAudioBuilderCategory from './StoreAudioBuilderCategory.js'
 import ModalStoreAudioBuilderForm from './ModalStoreAudioBuilderForm.js'
+import StoreSeasonPacks from './StoreSeasonPacks.js'
 import ModalDialogAlert from '../../../../Components/Modal/Templates/ModalDialogs/ModalDialogAlert.js'
 
 import styles from './StoreAudioList.module.scss'
@@ -105,6 +106,7 @@ function StoreAudioListContent({store, storeData}) {
             <ButtonIconTextDownload text={getLocale('stories-create-pack')}
                                     onClick={onBuildPack}
                                     rounded={true}/>
+            <StoreSeasonPacks store={store} storeData={storeData}/>
           </div>
         </div>
       </div>

@@ -1,0 +1,56 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {groupBySeason, planSeasonPacks, planToBuild, buildSeasonAudioList, makeRecord, episodeId} from '../public/MainEvents/Helpers/PodcastSeasons.js'
+
+const ep = (n, season, extra = {}) => ({
+  title: 'Ep ' + n, guid: 'g' + n, episode: String(n), season: season === undefined ? undefined : String(season),
+  episodeType: 'full', created_at: new Date(2024, 0, n).toUTCString(), download: 'https://x/' + n + '.mp3', image: 'i' + n, ...extra
+})
+
+test('groups by season, bonus and unseasoned go to extra, sorted', () => {
+  const g = groupBySeason([ep(3, 2), ep(1, 1), ep(2, 1), ep(9, 1, {episodeType: 'bonus'}), ep(8)])
+  assert.deepEqual(g.map((x) => x.season), [1, 2, 'extra'])
+  assert.deepEqual(g[0].episodes.map((e) => e.guid), ['g1', 'g2'])
+  assert.equal(g[2].episodes.length, 2)
+})
+
+test('feed without seasons gives a single group sorted by date when numbers are missing', () => {
+  const g = groupBySeason([ep(2, undefined, {episode: undefined}), ep(1, undefined, {episode: undefined})])
+  assert.equal(g.length, 1)
+  assert.equal(g[0].season, null)
+  assert.deepEqual(g[0].episodes.map((e) => e.guid), ['g1', 'g2'])
+})
+
+test('season read from titles when the feed has no season tag', () => {
+  const g = groupBySeason([ep(1, undefined, {title: 'Saison 1 - Le début'}), ep(2, undefined, {title: 'S02E01 Retour'}), ep(3, undefined, {title: 'Season 2 ep 2'})])
+  assert.deepEqual(g.map((x) => [x.season, x.episodes.length]), [[1, 1], [2, 2]])
+  assert.equal(groupBySeason([ep(1, undefined, {title: 'Un conte'}), ep(2, undefined, {title: 'Saison 2 - x'})]).length, 1)
+})
+
+test('plan: new, up to date, update with new episode, deleted local pack rebuilt', () => {
+  const url = 'https://feed', eps = [ep(1, 1), ep(2, 1), ep(3, 2)]
+  const plan1 = planSeasonPacks(url, 'Podcast', eps, {}, [])
+  assert.deepEqual(plan1.map((p) => p.status), ['new', 'new'])
+  assert.equal(plan1[0].title, 'Podcast - Saison 1')
+  const records = {}
+  plan1.forEach((p, i) => {
+    const al = buildSeasonAudioList(p, {cover: 'c', copyright: 'Pub'}, {uuid: 'u' + i})
+    records[p.key] = makeRecord(url, p, al, 0)
+  })
+  assert.deepEqual(planSeasonPacks(url, 'Podcast', eps, records, ['u0', 'u1']).map((p) => p.status), ['uptodate', 'uptodate'])
+  const plan3 = planSeasonPacks(url, 'Podcast', [...eps, ep(4, 2)], records, ['u0', 'u1'])
+  assert.deepEqual(plan3.map((p) => p.status), ['uptodate', 'update'])
+  assert.equal(plan3[1].newCount, 1)
+  assert.equal(planToBuild(plan3).length, 1)
+  assert.deepEqual(planSeasonPacks(url, 'Podcast', eps, records, ['u1']).map((p) => p.status), ['new', 'uptodate'])
+})
+
+test('update keeps uuid and bumps version', () => {
+  const p = {key: 'k', title: 't', season: 1, episodes: [ep(1, 1)], record: {uuid: 'x', version: 3, age: 4, category: 'C', ids: []}}
+  const al = buildSeasonAudioList(p, {cover: 'c'})
+  assert.equal(al.uuid, 'x')
+  assert.equal(al.version, 4)
+  assert.equal(al.update, true)
+  assert.equal(buildSeasonAudioList({...p, record: null}, {cover: 'c'}, {uuid: 'n'}).version, 1)
+  assert.equal(episodeId({download: 'd'}), 'd')
+})
