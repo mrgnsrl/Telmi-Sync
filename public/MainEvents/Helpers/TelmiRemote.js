@@ -1,0 +1,174 @@
+import * as http from 'http'
+import * as fs from 'fs'
+import * as path from 'path'
+
+// Client for the telmiRemote server embedded in Telmi OS (fork mrgnsrl/Telmi-story-teller, WIFI_REMOTE.md).
+// Every request except /api/info carries the 6-digit access code of the console in X-Telmi-Token.
+
+const
+  DEFAULT_PORT = 8080,
+  ALLOWED_EXTENSIONS = ['.mp3', '.png', '.json', '.txt'],
+
+  parseHost = (input) => {
+    const
+      value = String(input || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, ''),
+      match = /^([A-Za-z0-9.-]+)(?::(\d{2,5}))?$/.exec(value)
+    if (match === null) {
+      return null
+    }
+    return {hostname: match[1], port: match[2] ? parseInt(match[2], 10) : DEFAULT_PORT}
+  },
+
+  hostKey = (parsed) => parsed.hostname + (parsed.port === DEFAULT_PORT ? '' : ':' + parsed.port),
+
+  request = (remote, method, apiPath, query, body, bodyLength) => new Promise((resolve, reject) => {
+    const
+      qs = query ? '?' + Object.entries(query).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&') : '',
+      headers = remote.token ? {'X-Telmi-Token': remote.token} : {}
+
+    if (body !== undefined) {
+      headers['Content-Length'] = bodyLength
+      headers['Content-Type'] = 'application/octet-stream'
+    }
+
+    const req = http.request(
+      {hostname: remote.hostname, port: remote.port, method, path: apiPath + qs, headers, timeout: remote.timeout || 30000},
+      (res) => {
+        const chunks = []
+        res.on('data', (c) => chunks.push(c))
+        res.on('end', () => {
+          let json = null
+          try {
+            json = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+          } catch (e) {
+            json = null
+          }
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            return resolve(json)
+          }
+          const err = new Error((json && json.error) || ('http-' + res.statusCode))
+          err.status = res.statusCode
+          reject(err)
+        })
+      }
+    )
+    req.on('timeout', () => req.destroy(new Error('timeout')))
+    req.on('error', reject)
+    if (body === undefined) {
+      req.end()
+    } else if (Buffer.isBuffer(body)) {
+      req.end(body)
+    } else {
+      body.on('error', reject)
+      body.pipe(req)
+    }
+  }),
+
+  getInfo = (remote) => request({...remote, token: null, timeout: remote.timeout || 1500}, 'GET', '/api/info'),
+  listStories = (remote) => request(remote, 'GET', '/api/stories'),
+  getParameters = (remote) => request(remote, 'GET', '/api/parameters'),
+  setParameters = (remote, params) => {
+    const body = Buffer.from(JSON.stringify(params))
+    return request(remote, 'PUT', '/api/parameters', null, body, body.length)
+  },
+  setName = (remote, name) => request(remote, 'PUT', '/api/name', {name}),
+  deleteItem = (remote, relPath) => request(remote, 'DELETE', '/api/item', {path: relPath}),
+  uploadFile = (remote, relPath, localFile) =>
+    request(remote, 'PUT', '/api/upload', {path: relPath}, fs.createReadStream(localFile), fs.statSync(localFile).size),
+
+  // Files of a story folder accepted by the console, relative to the folder, posix separators.
+  listStoryFiles = (storyPath) => fs.readdirSync(storyPath, {encoding: 'utf8', recursive: true})
+    .filter((f) => fs.statSync(path.join(storyPath, f)).isFile() && ALLOWED_EXTENSIONS.includes(path.extname(f).toLowerCase()))
+    .map((f) => f.split(path.sep).join('/')),
+
+  // Replaces the story on the console. onProgress(current, total) is called before each file.
+  transferStory = async (remote, storyPath, onProgress = () => {}) => {
+    const
+      name = path.basename(storyPath),
+      files = listStoryFiles(storyPath)
+    try {
+      await deleteItem(remote, 'Stories/' + name)
+    } catch (e) {
+      if (e.status !== 404) {
+        throw e
+      }
+    }
+    let i = 0
+    for (const file of files) {
+      onProgress(i++, files.length)
+      await uploadFile(remote, 'Stories/' + name + '/' + file, path.join(storyPath, file))
+    }
+    return files.length
+  },
+
+  // Every address of the /24 networks the computer is on.
+  candidateHosts = (interfaces) => {
+    const hosts = []
+    Object.values(interfaces).flat().forEach((i) => {
+      if (!i || i.family !== 'IPv4' || i.internal) {
+        return
+      }
+      const p = i.address.split('.')
+      for (let n = 1; n < 255; n++) {
+        const host = p[0] + '.' + p[1] + '.' + p[2] + '.' + n
+        if (host !== i.address && !hosts.includes(host)) {
+          hosts.push(host)
+        }
+      }
+    })
+    return hosts
+  },
+
+  // Probes the public /api/info of each host, in parallel batches.
+  scanConsoles = async (hosts, port = DEFAULT_PORT, timeout = 700, batch = 64) => {
+    const found = []
+    for (let i = 0; i < hosts.length; i += batch) {
+      await Promise.all(hosts.slice(i, i + batch).map(async (hostname) => {
+        try {
+          const info = await getInfo({hostname, port, timeout})
+          if (info && info.telmiRemote) {
+            found.push({host: hostKey({hostname, port}), name: info.name || hostname})
+          }
+        } catch (e) {
+          // nothing listening there
+        }
+      }))
+    }
+    return found
+  },
+
+  // Local packs vs console (GET /api/stories), matched on uuid; outdated = lower version on the console.
+  compareStories = (localStories, remoteStories) => {
+    const
+      versions = new Map((remoteStories || []).filter((s) => s.uuid).map((s) => [s.uuid, s.version || 0])),
+      result = {upToDate: [], outdated: [], missing: []}
+    localStories.forEach((s) => {
+      if (!versions.has(s.uuid)) {
+        result.missing.push(s)
+      } else if (versions.get(s.uuid) < (s.version || 0)) {
+        result.outdated.push(s)
+      } else {
+        result.upToDate.push(s)
+      }
+    })
+    return result
+  }
+
+export {
+  DEFAULT_PORT,
+  ALLOWED_EXTENSIONS,
+  parseHost,
+  hostKey,
+  getInfo,
+  listStories,
+  getParameters,
+  setParameters,
+  setName,
+  deleteItem,
+  uploadFile,
+  listStoryFiles,
+  transferStory,
+  candidateHosts,
+  scanConsoles,
+  compareStories
+}

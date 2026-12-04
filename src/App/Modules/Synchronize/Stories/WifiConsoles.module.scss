@@ -1,0 +1,70 @@
+@use "src/App/variables" as *;
+
+.console {
+  background-color: $black20;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 8px 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.host {
+  color: $white60;
+  font-size: 13px;
+  flex: 1;
+}
+
+.dotOn, .dotOff {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: 0 0 10px;
+  background-color: #3ecf6e;
+}
+
+.dotOff {
+  background-color: $white40;
+}
+
+.remove {
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.summary {
+  margin: 8px 0 4px;
+  font-size: 14px;
+}
+
+.ok {
+  color: #3ecf6e;
+}
+
+.warn {
+  color: #ffb500;
+  font-weight: bold;
+}
+
+.error {
+  color: #ee2d00;
+  margin: 6px 0;
+}
+
+.list {
+  margin: 4px 0 8px 18px;
+  font-size: 13px;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}

@@ -1,0 +1,180 @@
+import {useCallback, useEffect, useMemo, useState} from 'react'
+import {useLocale} from '../../../Components/Locale/LocaleHooks.js'
+import {useModal} from '../../../Components/Modal/ModalHooks.js'
+import {useLocalStories} from '../../../Components/LocalStories/LocalStoriesHooks.js'
+import {useElectronListener} from '../../../Components/Electron/Hooks/UseElectronEvent.js'
+import ModalLayoutPadded from '../../../Components/Modal/ModalLayoutPadded.js'
+import ModalTitle from '../../../Components/Modal/ModalTitle.js'
+import ModalContent from '../../../Components/Modal/ModalContent.js'
+import ButtonsContainer from '../../../Components/Buttons/ButtonsContainer.js'
+import ButtonIconTextPlus from '../../../Components/Buttons/IconsTexts/ButtonIconTextPlus.js'
+import ButtonIconTextCheck from '../../../Components/Buttons/IconsTexts/ButtonIconTextCheck.js'
+import ModalElectronTaskVisualizer from '../../../Components/Electron/Modal/ModalElectronTaskVisualizer.js'
+import ModalWifiConsoleForm from './ModalWifiConsoleForm.js'
+
+import styles from './WifiConsoles.module.scss'
+
+const {ipcRenderer} = window.require('electron')
+
+// Same rule as compareStories in public/MainEvents/Helpers/TelmiRemote.js.
+const compare = (local, remote) => {
+  const
+    versions = new Map((remote || []).filter((s) => s.uuid).map((s) => [s.uuid, s.version || 0])),
+    result = {upToDate: [], outdated: [], missing: []}
+  local.forEach((s) => {
+    if (!versions.has(s.uuid)) {
+      result.missing.push(s)
+    } else if (versions.get(s.uuid) < (s.version || 0)) {
+      result.outdated.push(s)
+    } else {
+      result.upToDate.push(s)
+    }
+  })
+  return result
+}
+
+function ModalWifiConsoles({selectedStories, setSelectedStories, onClose}) {
+  const
+    {getLocale} = useLocale(),
+    {addModal, rmModal} = useModal(),
+    localStories = useLocalStories(),
+    [consoles, setConsoles] = useState(null),
+    [found, setFound] = useState([]),
+    [scanning, setScanning] = useState(false),
+    [error, setError] = useState(null)
+
+  useElectronListener('wifi-consoles-data', (c) => setConsoles(c), [setConsoles])
+  useElectronListener('wifi-consoles-scan-data', (f) => {
+    setFound(f)
+    setScanning(false)
+  }, [setFound, setScanning])
+  useElectronListener('wifi-consoles-add-error', (e) => setError(e), [setError])
+
+  useEffect(
+    () => {
+      ipcRenderer.send('wifi-consoles-get')
+      const timer = setInterval(() => ipcRenderer.send('wifi-consoles-get'), 8000)
+      return () => clearInterval(timer)
+    },
+    []
+  )
+
+  const
+    onScan = useCallback(
+      () => {
+        setScanning(true)
+        ipcRenderer.send('wifi-consoles-scan')
+      },
+      [setScanning]
+    ),
+
+    onAdd = useCallback(
+      (defaultHost) => addModal((key) => {
+        const form = <ModalWifiConsoleForm key={key}
+                                           defaultHost={defaultHost}
+                                           onClose={() => rmModal(form)}
+                                           onValidate={(host, token, name) => {
+                                             rmModal(form)
+                                             setError(null)
+                                             setFound((f) => f.filter((x) => x.host !== host))
+                                             ipcRenderer.send('wifi-consoles-add', host, token, name)
+                                           }}/>
+        return form
+      }),
+      [addModal, rmModal]
+    ),
+
+    onSend = useCallback(
+      (c, stories) => addModal((key) => {
+        const modal = <ModalElectronTaskVisualizer key={key}
+                                                   taskName="stories-transfer-wifi"
+                                                   taskCancellable={true}
+                                                   dataSent={[c.host, c.token, stories]}
+                                                   onClose={() => {
+                                                     rmModal(modal)
+                                                     setSelectedStories([])
+                                                     ipcRenderer.send('wifi-consoles-get')
+                                                   }}/>
+        return modal
+      }),
+      [addModal, rmModal, setSelectedStories]
+    ),
+
+    comparisons = useMemo(
+      () => (consoles || []).map((c) => c.online ? compare(localStories, c.stories) : null),
+      [consoles, localStories]
+    )
+
+  return <ModalLayoutPadded isClosable={true} onClose={onClose}>
+    <ModalTitle>{getLocale('wifi-consoles')} :</ModalTitle>
+    <ModalContent>
+      {error && <p className={styles.error}>{getLocale(error)}</p>}
+      {consoles === null && <p>{getLocale('wifi-loading')}</p>}
+      {consoles !== null && !consoles.length && <p>{getLocale('wifi-no-console')}</p>}
+      {
+        (consoles || []).map((c, i) => {
+          const cmp = comparisons[i]
+          return <div key={c.host} className={styles.console}>
+            <div className={styles.header}>
+              <span className={c.online ? styles.dotOn : styles.dotOff}/>
+              <strong>{c.name || c.host}</strong>
+              <span className={styles.host}>{c.host}</span>
+              <button className={styles.remove}
+                      title={getLocale('wifi-remove')}
+                      onClick={() => ipcRenderer.send('wifi-consoles-remove', c.host)}>×</button>
+            </div>
+            {!c.online && <p className={styles.error}>{getLocale(c.error)}</p>}
+            {
+              cmp !== null && <>
+                <p className={styles.summary}>
+                  <span className={styles.ok}>{getLocale('wifi-up-to-date', cmp.upToDate.length)}</span>
+                  {' · '}
+                  <span className={cmp.outdated.length ? styles.warn : ''}>{getLocale('wifi-outdated', cmp.outdated.length)}</span>
+                  {' · '}
+                  <span>{getLocale('wifi-missing', cmp.missing.length)}</span>
+                </p>
+                {
+                  cmp.outdated.length > 0 && <ul className={styles.list}>
+                    {cmp.outdated.map((s) => <li key={s.uuid}>{s.title}</li>)}
+                  </ul>
+                }
+                <div className={styles.actions}>
+                  {
+                    cmp.outdated.length > 0 &&
+                    <ButtonIconTextCheck text={getLocale('wifi-update-n', cmp.outdated.length)}
+                                         onClick={() => onSend(c, cmp.outdated)}/>
+                  }
+                  {
+                    selectedStories.length > 0 &&
+                    <ButtonIconTextCheck text={getLocale('wifi-send-selection', selectedStories.length)}
+                                         onClick={() => onSend(c, selectedStories)}/>
+                  }
+                </div>
+              </>
+            }
+          </div>
+        })
+      }
+      {
+        found.length > 0 && <>
+          <p>{getLocale('wifi-found')} :</p>
+          {
+            found.map((f) => <div key={f.host} className={styles.console}>
+              <div className={styles.header}>
+                <strong>{f.name}</strong>
+                <span className={styles.host}>{f.host}</span>
+                <ButtonIconTextPlus text={getLocale('wifi-add')} onClick={() => onAdd(f.host)}/>
+              </div>
+            </div>)
+          }
+        </>
+      }
+    </ModalContent>
+    <ButtonsContainer>
+      <ButtonIconTextPlus text={getLocale('wifi-add-console')} rounded={true} onClick={() => onAdd('')}/>
+      <ButtonIconTextCheck text={getLocale(scanning ? 'wifi-scanning' : 'wifi-scan')} rounded={true} onClick={onScan}/>
+    </ButtonsContainer>
+  </ModalLayoutPadded>
+}
+
+export default ModalWifiConsoles

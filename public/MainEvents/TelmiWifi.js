@@ -1,0 +1,117 @@
+import {ipcMain} from 'electron'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import runProcess from './Processes/RunProcess.js'
+import {getStoresPath} from './Helpers/AppPaths.js'
+import {candidateHosts, getInfo, hostKey, listStories, parseHost, scanConsoles, setName} from './Helpers/TelmiRemote.js'
+
+const CONSOLES_FILE = 'wifi-consoles.json'
+
+const
+  readConsoles = () => {
+    try {
+      const data = JSON.parse(fs.readFileSync(getStoresPath(CONSOLES_FILE)).toString('utf8'))
+      return Array.isArray(data.consoles) ? data.consoles : []
+    } catch (e) {
+      return []
+    }
+  },
+  writeConsoles = (consoles) => fs.writeFileSync(getStoresPath(CONSOLES_FILE), JSON.stringify({consoles})),
+  toRemote = (c) => ({...parseHost(c.host), token: c.token, timeout: 4000}),
+
+  // Reachability and stories of a saved console. Never throws.
+  probe = async (c) => {
+    if (parseHost(c.host) === null) {
+      return {...c, online: false, error: 'wifi-invalid-host', stories: []}
+    }
+    const remote = toRemote(c)
+    try {
+      const info = await getInfo(remote)
+      const stories = await listStories(remote)
+      return {...c, name: info.name || c.name, online: true, error: null, stories: Array.isArray(stories) ? stories : []}
+    } catch (e) {
+      return {...c, online: false, error: e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable', stories: []}
+    }
+  }
+
+// Telmi OS consoles reachable over Wi-Fi: saved list, network scan, story transfer.
+function mainEventTelmiWifi(mainWindow) {
+  const sendConsoles = async () => mainWindow.webContents.send('wifi-consoles-data', await Promise.all(readConsoles().map(probe)))
+
+  let transferTaskRunning = null, transferCancelled = false
+  const startTransfer = (host, token, stories) => {
+    if (transferCancelled || !stories.length) {
+      transferTaskRunning = null
+      mainWindow.webContents.send('stories-transfer-wifi-task', '', '', 0, 0)
+      return
+    }
+
+    const story = stories.shift()
+    mainWindow.webContents.send('stories-transfer-wifi-task', story.title, 'initialize', 0, 1)
+    mainWindow.webContents.send('stories-transfer-wifi-waiting', stories)
+
+    transferTaskRunning = runProcess(
+      mainWindow,
+      path.join('Stories', 'StoryTransferWifi.js'),
+      [host, token, story.path],
+      () => {},
+      (message, current, total) => mainWindow.webContents.send('stories-transfer-wifi-task', story.title, message, current, total),
+      (error) => mainWindow.webContents.send('stories-transfer-wifi-error', story.title, error),
+      () => startTransfer(host, token, stories)
+    )
+  }
+
+  ipcMain.on('stories-transfer-wifi', (event, host, token, stories) => {
+    transferCancelled = false
+    startTransfer(host, token, [...stories])
+  })
+
+  ipcMain.on('stories-transfer-wifi-cancel', () => {
+    transferCancelled = true
+    if (transferTaskRunning !== null) {
+      transferTaskRunning.process.kill()
+    }
+  })
+
+  ipcMain.on('wifi-consoles-get', () => sendConsoles())
+
+  ipcMain.on('wifi-consoles-add', async (event, host, token, name) => {
+    const parsed = parseHost(host)
+    if (parsed === null) {
+      return mainWindow.webContents.send('wifi-consoles-add-error', 'wifi-invalid-host')
+    }
+    const
+      key = hostKey(parsed),
+      probed = await probe({host: key, token: String(token || '').trim(), name: ''})
+    if (!probed.online) {
+      return mainWindow.webContents.send('wifi-consoles-add-error', probed.error)
+    }
+    let finalName = probed.name
+    if (typeof name === 'string' && name.trim() !== '') {
+      try {
+        await setName(toRemote(probed), name.trim())
+        finalName = name.trim()
+      } catch (e) {
+        // keep the console's own name
+      }
+    }
+    writeConsoles([...readConsoles().filter((c) => c.host !== key), {host: key, token: probed.token, name: finalName}])
+    mainWindow.webContents.send('wifi-consoles-add-error', null)
+    sendConsoles()
+  })
+
+  ipcMain.on('wifi-consoles-remove', (event, host) => {
+    writeConsoles(readConsoles().filter((c) => c.host !== host))
+    sendConsoles()
+  })
+
+  ipcMain.on('wifi-consoles-scan', async () => {
+    const
+      saved = readConsoles().map((c) => c.host),
+      found = await scanConsoles(candidateHosts(os.networkInterfaces()))
+    mainWindow.webContents.send('wifi-consoles-scan-data', found.filter((f) => !saved.includes(f.host)))
+  })
+}
+
+export default mainEventTelmiWifi

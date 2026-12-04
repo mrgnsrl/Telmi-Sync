@@ -7,6 +7,7 @@ import {getRouteStudio} from '../../Studio/Routes.js'
 
 import StoriesTable from './StoriesTable.js'
 import StoriesTableHeaderIconMerge from './StoriesTableHeaderIconMerge.js'
+import StoriesTableHeaderIconWifi from './StoriesTableHeaderIconWifi.js'
 import ModalStoriesOptimizeAudio from './ModalStoriesOptimizeAudio.js'
 import ModalPlayerLauncher from '../../Studio/Player/ModalPlayerLauncher.js'
 
@@ -90,8 +91,13 @@ function StoriesLocalContent({setSelectedStories, selectedStories}) {
       []
     ),
     additionalHeaderButtons = useMemo(
-      () => selectedStories.length < 2 ? undefined :
-        <StoriesTableHeaderIconMerge selectedStories={selectedStories} setSelectedStories={setSelectedStories}/>,
+      () => <>
+        <StoriesTableHeaderIconWifi selectedStories={selectedStories} setSelectedStories={setSelectedStories}/>
+        {
+          selectedStories.length > 1 &&
+          <StoriesTableHeaderIconMerge selectedStories={selectedStories} setSelectedStories={setSelectedStories}/>
+        }
+      </>,
       [selectedStories, setSelectedStories]
     )
 

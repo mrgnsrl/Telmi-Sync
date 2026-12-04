@@ -1,0 +1,80 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as http from 'http'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import {parseHost, transferStory, getParameters, setParameters, listStoryFiles, scanConsoles, candidateHosts, compareStories, getInfo} from '../public/MainEvents/Helpers/TelmiRemote.js'
+
+const mockConsole = (token) => {
+  const files = new Map()
+  let params = {audioVolumeMax: 0.6}
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x')
+    const send = (code, obj) => { res.writeHead(code, {'Content-Type': 'application/json'}); res.end(JSON.stringify(obj)) }
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => {
+      if (url.pathname === '/api/info') return send(200, {telmiRemote: 1, name: 'Salon'})
+      if (req.headers['x-telmi-token'] !== token) return send(401, {error: 'bad access code'})
+      const body = Buffer.concat(chunks)
+      if (url.pathname === '/api/parameters' && req.method === 'GET') return send(200, params)
+      if (url.pathname === '/api/parameters' && req.method === 'PUT') { params = {...params, ...JSON.parse(body)}; return send(200, {ok: true}) }
+      if (url.pathname === '/api/upload') { files.set(url.searchParams.get('path'), body); return send(200, {ok: true}) }
+      if (url.pathname === '/api/item' && req.method === 'DELETE') {
+        const p = url.searchParams.get('path'), keys = [...files.keys()].filter((k) => k.startsWith(p + '/'))
+        if (!keys.length) return send(404, {error: 'not found'})
+        keys.forEach((k) => files.delete(k))
+        return send(200, {ok: true})
+      }
+      send(404, {error: 'nf'})
+    })
+  })
+  return {server, files}
+}
+const listen = (server) => new Promise((r) => server.listen(0, '127.0.0.1', () => r(server.address().port)))
+const close = (server) => { server.closeAllConnections(); server.close() }
+
+test('parseHost', () => {
+  assert.deepEqual(parseHost('192.168.1.20'), {hostname: '192.168.1.20', port: 8080})
+  assert.deepEqual(parseHost('http://telmi.local:9000/'), {hostname: 'telmi.local', port: 9000})
+  assert.equal(parseHost('bad host!'), null)
+})
+
+test('transferStory uploads allowed files and replaces the previous copy', async () => {
+  const {server, files} = mockConsole('123456'), port = await listen(server)
+  const story = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'story-')), 'MonHistoire')
+  fs.mkdirSync(path.join(story, 'audios'), {recursive: true})
+  fs.writeFileSync(path.join(story, 'nodes.json'), '{}')
+  fs.writeFileSync(path.join(story, 'audios', 'a.mp3'), Buffer.alloc(100000, 1))
+  fs.writeFileSync(path.join(story, '.DS_Store'), 'x')
+  files.set('Stories/MonHistoire/old.mp3', Buffer.from('old'))
+  const progress = []
+  const n = await transferStory({hostname: '127.0.0.1', port, token: '123456'}, story, (c, t) => progress.push([c, t]))
+  assert.equal(n, 2)
+  assert.deepEqual([...files.keys()].sort(), ['Stories/MonHistoire/audios/a.mp3', 'Stories/MonHistoire/nodes.json'])
+  assert.equal(files.get('Stories/MonHistoire/audios/a.mp3').length, 100000)
+  assert.equal(progress.length, 2)
+  assert.deepEqual(listStoryFiles(story).sort(), ['audios/a.mp3', 'nodes.json'])
+  close(server)
+})
+
+test('parameters round trip, wrong code, public info', async () => {
+  const {server} = mockConsole('654321'), port = await listen(server)
+  const remote = {hostname: '127.0.0.1', port, token: '654321'}
+  await setParameters(remote, {sleepTimerMinutes: 30})
+  assert.deepEqual(await getParameters(remote), {audioVolumeMax: 0.6, sleepTimerMinutes: 30})
+  await assert.rejects(getParameters({...remote, token: '000000'}), (e) => e.status === 401)
+  assert.equal((await getInfo({hostname: '127.0.0.1', port})).name, 'Salon')
+  const found = await scanConsoles(['127.0.0.1'], port, 500)
+  assert.equal(found[0].name, 'Salon')
+  close(server)
+})
+
+test('candidateHosts and compareStories', () => {
+  const hosts = candidateHosts({en0: [{family: 'IPv4', internal: false, address: '192.168.1.10'}, {family: 'IPv4', internal: true, address: '127.0.0.1'}]})
+  assert.equal(hosts.length, 253)
+  assert.equal(hosts.includes('192.168.1.10'), false)
+  const r = compareStories([{uuid: 'a', version: 2}, {uuid: 'b', version: 1}, {uuid: 'c', version: 0}], [{uuid: 'a', version: 1}, {uuid: 'b', version: 1}, {dir: 'x'}])
+  assert.deepEqual([r.outdated, r.upToDate, r.missing].map((l) => l.map((s) => s.uuid)), [['a'], ['b'], ['c']])
+})
