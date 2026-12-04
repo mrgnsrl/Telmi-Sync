@@ -14,10 +14,14 @@ import ModalElectronTaskVisualizer from '../../../Components/Electron/Modal/Moda
 import ModalWifiConsoleForm from './ModalWifiConsoleForm.js'
 import ModalWifiConsoleParams from './ModalWifiConsoleParams.js'
 import ModalWifiConsoleLogs from './ModalWifiConsoleLogs.js'
+import ModalWifiConsoleContent from './ModalWifiConsoleContent.js'
+import ModalDialogConfirm from '../../../Components/Modal/Templates/ModalDialogs/ModalDialogConfirm.js'
 
 import styles from './WifiConsoles.module.scss'
 
 const {ipcRenderer} = window.require('electron')
+
+const toGigabytes = (bytes) => (bytes / 1073741824).toFixed(1)
 
 // Same rule as compareStories in public/MainEvents/Helpers/TelmiRemote.js.
 const compare = (local, remote) => {
@@ -62,6 +66,7 @@ function ModalWifiConsoles({selectedStories = [], setSelectedStories = noop, onC
     setScanning(false)
   }, [setFound, setScanning])
   useElectronListener('wifi-consoles-add-error', (e) => setError(e), [setError])
+  useElectronListener('wifi-console-action-done', (host, channel, e) => setError(e), [setError])
   useElectronListener('wifi-console-parameters-saved', (host, e) => {
     setError(e)
     setNotice(e === null ? 'wifi-settings-saved' : null)
@@ -144,6 +149,26 @@ function ModalWifiConsoles({selectedStories = [], setSelectedStories = noop, onC
       [addModal, rmModal]
     ),
 
+    onContent = useCallback(
+      (c) => addModal((key) => {
+        const modal = <ModalWifiConsoleContent key={key} console={c} onClose={() => rmModal(modal)}/>
+        return modal
+      }),
+      [addModal, rmModal]
+    ),
+
+    onPower = useCallback(
+      (c, action) => addModal((key) => {
+        const modal = <ModalDialogConfirm key={key}
+                                          title={getLocale(action === 'reboot' ? 'wifi-reboot' : 'wifi-shutdown')}
+                                          message={getLocale(action === 'reboot' ? 'wifi-reboot-confirm' : 'wifi-shutdown-confirm', c.name || c.host)}
+                                          onConfirm={() => ipcRenderer.send('wifi-console-power', c.host, action)}
+                                          onClose={() => rmModal(modal)}/>
+        return modal
+      }),
+      [addModal, rmModal, getLocale]
+    ),
+
     onLogs = useCallback(
       (c) => addModal((key) => {
         const modal = <ModalWifiConsoleLogs key={key} console={c} onClose={() => rmModal(modal)}/>
@@ -190,6 +215,9 @@ function ModalWifiConsoles({selectedStories = [], setSelectedStories = noop, onC
             {!c.online && <p className={styles.error}>{getLocale(c.error)}</p>}
             {
               c.online && <p className={styles.summary}>
+                {c.locked && <span className={styles.locked}>🔒 {getLocale('wifi-locked')} · </span>}
+                {c.battery >= 0 && getLocale('wifi-battery', c.battery) + ' · '}
+                {c.freeSpace !== null && getLocale('wifi-free-space', toGigabytes(c.freeSpace), toGigabytes(c.totalSpace)) + ' · '}
                 {getLocale('wifi-telmios-version', c.version || '?')}
                 {c.updatePending && <span className={styles.warn}>{' · ' + getLocale('wifi-telmios-update-pending')}</span>}
               </p>
@@ -220,6 +248,14 @@ function ModalWifiConsoles({selectedStories = [], setSelectedStories = noop, onC
                 <div className={styles.actions}>
                   <ButtonIconTextCheck text={getLocale('wifi-settings')}
                                        onClick={() => onSettings(c)}/>
+                  <ButtonIconTextCheck text={getLocale(c.locked ? 'wifi-unlock' : 'wifi-lock')}
+                                       onClick={() => ipcRenderer.send('wifi-console-lock', c.host, !c.locked)}/>
+                  <ButtonIconTextCheck text={getLocale('wifi-content')}
+                                       onClick={() => onContent(c)}/>
+                  <ButtonIconTextCheck text={getLocale('wifi-reboot')}
+                                       onClick={() => onPower(c, 'reboot')}/>
+                  <ButtonIconTextCheck text={getLocale('wifi-shutdown')}
+                                       onClick={() => onPower(c, 'shutdown')}/>
                   <ButtonIconTextCheck text={getLocale('wifi-logs')}
                                        onClick={() => onLogs(c)}/>
                   {

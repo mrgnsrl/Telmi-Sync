@@ -69,6 +69,10 @@ function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
     inputRef14 = useRef(),
     inputRef15 = useRef(),
     debugRef = useRef(),
+    speakerRef = useRef(),
+    remoteLockRef = useRef(),
+    lockStartRef = useRef(),
+    lockEndRef = useRef(),
     wifiSsidRef = useRef(),
     wifiPasswordRef = useRef(),
     remoteNameRef = useRef(),
@@ -196,6 +200,34 @@ function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
                         step={1}
                         unit="%"
                         ref={inputRef15}/>
+            <InputSelect label={getLocale('speaker-profile')}
+                         key="speaker-profile"
+                         id="speaker-profile"
+                         defaultValue={String(parameters.speakerProfile === undefined ? 1 : parameters.speakerProfile)}
+                         options={[
+                           {value: '0', text: getLocale('speaker-profile-off')},
+                           {value: '1', text: getLocale('speaker-profile-soft')},
+                           {value: '2', text: getLocale('speaker-profile-strong')}
+                         ]}
+                         ref={speakerRef}/>
+            <h3 className={styles.sectionTitle}>{getLocale('parents-lock')}</h3>
+            <InputCheckbox label={getLocale('remote-lock')}
+                           key="remote-lock"
+                           id="remote-lock"
+                           defaultValue={parameters.remoteLock === true}
+                           ref={remoteLockRef}/>
+            <InputText label={getLocale('lock-hours-start')}
+                       key="lock-hours-start"
+                       id="lock-hours-start"
+                       type="time"
+                       defaultValue={minutesToTime(parameters.lockHoursStart)}
+                       ref={lockStartRef}/>
+            <InputText label={getLocale('lock-hours-end')}
+                       key="lock-hours-end"
+                       id="lock-hours-end"
+                       type="time"
+                       defaultValue={minutesToTime(parameters.lockHoursEnd)}
+                       ref={lockEndRef}/>
             <InputCheckbox label={getLocale('debug-logs')}
                            key="debug-logs"
                            id="debug-logs"
@@ -270,7 +302,11 @@ function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
                                        wifiSsidRef,
                                        wifiPasswordRef,
                                        remoteNameRef,
-                                       remoteTokenRef
+                                       remoteTokenRef,
+                                       speakerRef,
+                                       remoteLockRef,
+                                       lockStartRef,
+                                       lockEndRef
                                      ],
                                      (values) => {
                                        const wifiError = checkWifi(values[17], values[18], values[20])
@@ -304,7 +340,11 @@ function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
                                          wifiSsid: String(values[17] || '').trim(),
                                          wifiPassword: String(values[18] || ''),
                                          remoteName: String(values[19] || '').trim(),
-                                         remoteToken: String(values[20] || '').trim()
+                                         remoteToken: String(values[20] || '').trim(),
+                                         speakerProfile: parseInt(values[21], 10) || 0,
+                                         remoteLock: values[22] === true,
+                                         lockHoursStart: timeToMinutes(values[23]),
+                                         lockHoursEnd: timeToMinutes(values[24])
                                        })
                                        onClose()
                                      }

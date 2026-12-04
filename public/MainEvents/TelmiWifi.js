@@ -6,7 +6,7 @@ import runProcess from './Processes/RunProcess.js'
 import {getStoresPath} from './Helpers/AppPaths.js'
 import {getLatestTelmiOSUpdate} from './Helpers/ForkReleases.js'
 import {isNewerVersion, versionStringToObject} from './Helpers/Version.js'
-import {candidateHosts, getInfo, getLogs, getParameters, hostKey, listMusic, listStories, parseHost, scanConsoles, setName, setParameters, setTime} from './Helpers/TelmiRemote.js'
+import {candidateHosts, deleteItem, getInfo, getLogs, getParameters, power, hostKey, listMusic, listStories, parseHost, scanConsoles, setName, setParameters, setTime} from './Helpers/TelmiRemote.js'
 
 const CONSOLES_FILE = 'wifi-consoles.json'
 
@@ -65,6 +65,12 @@ const
           // older console server without /api/time
         }
       }
+      let locked = false
+      try {
+        locked = (await getParameters(remote)).remoteLock === true
+      } catch (e) {
+        locked = false
+      }
       const update = await getLatestRelease()
       return {
         ...c,
@@ -74,6 +80,10 @@ const
         stories: Array.isArray(stories) ? stories : [],
         music: Array.isArray(music) ? music : [],
         version: info.version || '',
+        battery: typeof info.battery === 'number' ? info.battery : -1,
+        freeSpace: typeof info.freeSpace === 'number' ? info.freeSpace : null,
+        totalSpace: typeof info.totalSpace === 'number' ? info.totalSpace : null,
+        locked,
         updatePending: info.updatePending === true,
         latestVersion: update !== null ? update.version : null,
         updateAvailable: info.updatePending !== true && isUpdateAvailable(info.version, update)
@@ -232,6 +242,29 @@ function mainEventTelmiWifi(mainWindow) {
       mainWindow.webContents.send('wifi-console-logs-data', host, await getLogs(toRemote(c)), null)
     } catch (e) {
       mainWindow.webContents.send('wifi-console-logs-data', host, null, e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable')
+    }
+  })
+
+  const consoleAction = (channel, action) => ipcMain.on(channel, async (event, host, ...args) => {
+    const c = findConsole(host)
+    try {
+      if (c === undefined) {
+        throw new Error('not found')
+      }
+      await action(toRemote(c), ...args)
+      mainWindow.webContents.send('wifi-console-action-done', host, channel, null)
+    } catch (e) {
+      mainWindow.webContents.send('wifi-console-action-done', host, channel, e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable')
+    }
+    sendConsoles()
+  })
+
+  // Parents' lock, power, deletion of stories / tracks on the console
+  consoleAction('wifi-console-lock', (remote, locked) => setParameters(remote, {remoteLock: locked === true}))
+  consoleAction('wifi-console-power', (remote, action) => power(remote, action))
+  consoleAction('wifi-console-delete', async (remote, paths) => {
+    for (const p of paths) {
+      await deleteItem(remote, p)
     }
   })
 

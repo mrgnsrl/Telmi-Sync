@@ -14,7 +14,8 @@ const
     'screenOnInactivityTime', 'screenOffInactivityTime', 'musicInactivityTime', 'sleepTimerMinutes',
     'quietHoursStart', 'quietHoursEnd', 'quietHoursVolumeMax',
     'storyDisplayTiles', 'storyDisableNightMode', 'storyDisableTimeline', 'musicDisableRepeatModes', 'debugLogs',
-    'wifiSsid', 'wifiPassword', 'remoteName', 'remoteToken', 'bootSplashscreen'
+    'wifiSsid', 'wifiPassword', 'remoteName', 'remoteToken', 'bootSplashscreen',
+    'speakerProfile', 'remoteLock', 'lockHoursStart', 'lockHoursEnd'
   ],
 
   parseHost = (input) => {
@@ -91,6 +92,7 @@ const
   uploadFile = (remote, relPath, localFile) =>
     request(remote, 'PUT', '/api/upload', {path: relPath}, fs.createReadStream(localFile), fs.statSync(localFile).size),
 
+  power = (remote, action) => request(remote, 'PUT', '/api/power', {action}),
   getLogs = (remote) => request(remote, 'GET', '/api/logs'),
   listMusic = (remote) => request(remote, 'GET', '/api/list', {type: 'music'}),
 
@@ -234,6 +236,7 @@ export {
   transferStory,
   listMusic,
   getLogs,
+  power,
   transferMusic,
   missingMusic,
   clearUpdate,

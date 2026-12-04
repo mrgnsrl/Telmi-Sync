@@ -79,3 +79,16 @@
   white-space: pre-wrap;
   user-select: text;
 }
+
+.contentRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid $white10;
+}
+
+.locked {
+  color: #ee2d00;
+  font-weight: bold;
+}

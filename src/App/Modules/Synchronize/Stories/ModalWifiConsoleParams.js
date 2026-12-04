@@ -30,7 +30,11 @@ const DEFAULT_PARAMETERS = {
   wifiPassword: '',
   remoteName: '',
   remoteToken: '',
-  bootSplashscreen: ''
+  bootSplashscreen: '',
+  speakerProfile: 1,
+  remoteLock: false,
+  lockHoursStart: 0,
+  lockHoursEnd: 0
 }
 
 // Settings of a console reached over Wi-Fi: reads them, then reuses the SD card settings form.
