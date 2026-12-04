@@ -462,6 +462,11 @@ const fr = {
 
   'server-launching': 'Démarrage du serveur...',
   'server-launched': 'Serveur démarré !',
+  'background-tasks-send': 'Continuer en arrière-plan',
+  'background-tasks-expand': 'Agrandir',
+  'background-tasks-starting': 'Démarrage...',
+  'background-tasks-waiting': '{0} en attente',
+  'background-tasks-errors': 'Terminé avec {0} erreur(s)',
 }
 
 export default fr

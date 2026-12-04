@@ -1,0 +1,96 @@
+@use "src/App/variables" as *;
+
+.container {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1400;
+  width: 340px;
+  max-height: 60vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+.card {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: $purple;
+  border: 1px solid $white20;
+  box-shadow: 0 4px 20px $black40;
+  font-size: 13px;
+}
+
+.cardHeader, .cardInfo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.cardHeader {
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.cardButtons {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.cardInfo {
+  color: $white60;
+  font-size: 12px;
+}
+
+.ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.progress {
+  margin: 6px 0 4px;
+}
+
+.iconButton {
+  border: none;
+  background: none;
+  color: $white80;
+  font-family: icons;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 2px 5px;
+
+  &:hover {
+    color: $white;
+  }
+}
+
+.error {
+  margin-top: 4px;
+  color: #ff6b4a;
+  font-size: 12px;
+}
+
+.backgroundButton {
+  display: block;
+  margin: 0 auto 12px;
+  padding: 6px 14px;
+  border: 1px solid $white30;
+  border-radius: 16px;
+  background: $white10;
+  color: $white;
+  font-size: 13px;
+  cursor: pointer;
+
+  &:hover {
+    background: $white20;
+  }
+}

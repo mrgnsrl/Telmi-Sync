@@ -463,6 +463,11 @@ const en = {
 
   'server-launching': 'Launching server...',
   'server-launched': 'Server launched !',
+  'background-tasks-send': 'Continue in background',
+  'background-tasks-expand': 'Expand',
+  'background-tasks-starting': 'Starting...',
+  'background-tasks-waiting': '{0} waiting',
+  'background-tasks-errors': 'Finished with {0} error(s)',
 }
 
 export default en

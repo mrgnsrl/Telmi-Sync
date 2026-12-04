@@ -1,6 +1,12 @@
 import {useCallback, useEffect, useState} from 'react'
 import {useElectronEmitter, useElectronListener} from '../Hooks/UseElectronEvent.js'
+import {createPortal} from 'react-dom'
 import ModalTaskVisualizer from '../../Modal/Templates/ModalTasksVisualizer/ModalTasksVisualizer.js'
+import BackgroundTaskCard from '../../BackgroundTasks/BackgroundTaskCard.js'
+import {BACKGROUND_TASKS_ID} from '../../BackgroundTasks/BackgroundTasksContainer.js'
+import {useLocale} from '../../Locale/LocaleHooks.js'
+
+import styles from '../../BackgroundTasks/BackgroundTasks.module.scss'
 
 const {ipcRenderer} = window.require('electron')
 
@@ -11,6 +17,9 @@ function ModalElectronTaskVisualizer({taskName, dataSent, onClose, taskCancellab
     [waitingStories, setWaitingStories] = useState([]),
     [errorStories, setErrorStories] = useState([]),
     [isClosable, setIsClosable] = useState(false),
+    // the task keeps running in the main process: only its display moves to a small card in the corner
+    [inBackground, setInBackground] = useState(false),
+    {getLocale} = useLocale(),
     onCancel = useCallback(() => ipcRenderer.send(taskName + '-cancel'), [taskName])
 
   useElectronListener(
@@ -58,12 +67,33 @@ function ModalElectronTaskVisualizer({taskName, dataSent, onClose, taskCancellab
     }
   }, [downloadStarted, processingStory, waitingStories, errorStories, onClose, setIsClosable])
 
+  const backgroundTarget = document.getElementById(BACKGROUND_TASKS_ID)
+
+  if (inBackground && backgroundTarget !== null) {
+    return createPortal(
+      <BackgroundTaskCard processingTask={processingStory}
+                          waitingTasks={waitingStories}
+                          errorTasks={errorStories}
+                          isClosable={isClosable}
+                          onCancelTask={taskCancellable ? onCancel : undefined}
+                          onExpand={() => setInBackground(false)}
+                          onClose={onClose}/>,
+      backgroundTarget
+    )
+  }
+
   return <ModalTaskVisualizer errorTasks={errorStories}
                               processingTask={processingStory}
                               onCancelTask={taskCancellable ? onCancel : undefined}
                               waitingTasks={waitingStories}
                               isClosable={isClosable}
-                              onClose={onClose}/>
+                              onClose={onClose}
+                              footer={
+                                !isClosable && backgroundTarget !== null &&
+                                <button className={styles.backgroundButton} onClick={() => setInBackground(true)}>
+                                  {getLocale('background-tasks-send')}
+                                </button>
+                              }/>
 }
 
 export default ModalElectronTaskVisualizer

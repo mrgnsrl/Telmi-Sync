@@ -6,6 +6,7 @@ import LocalMusicProvider from './Components/LocalMusic/LocalMusicProvider.js'
 import LocaleProvider from './Components/Locale/LocaleProvider.js'
 import TelmiOSProvider from './Components/TelmiOS/TelmiOSProvider.js'
 import TelmiSyncParamsProvider from './Components/TelmiSyncParams/TelmiSyncParamsProvider.js'
+import BackgroundTasksContainer from './Components/BackgroundTasks/BackgroundTasksContainer.js'
 import ErrorListener from './Components/ErrorListener/ErrorListener.js'
 
 import './App.scss'
@@ -21,6 +22,7 @@ function App() {
             </LocalMusicProvider>
           </LocalStoriesProvider>
         </TelmiOSProvider>
+        <BackgroundTasksContainer/>
         <ErrorListener/>
       </ModalProvider>
     </TelmiSyncParamsProvider>
