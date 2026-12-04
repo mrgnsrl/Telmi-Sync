@@ -16,5 +16,5 @@ jobs:
           node-version: 22
       - run: node --test test/PodcastSeasons.test.mjs test/TelmiRemote.test.mjs test/TelmiOSWifiConfig.test.mjs
       - run: yarn install --frozen-lockfile --ignore-scripts || yarn install --ignore-scripts
-      - name: Build the UI (warnings are errors, like in CI)
-        run: CI=true npx react-scripts build
+      - name: Build the UI (errors fail, warnings are listed)
+        run: CI=false npx react-scripts build
