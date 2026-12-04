@@ -369,7 +369,7 @@ function mainEventStores(mainWindow) {
       mainWindow.webContents.send(
         'season-packs-plan-data',
         storeUrl,
-        plan.map((p) => ({key: p.key, season: p.season, title: p.title, status: p.status, count: p.episodes.length, newCount: p.newCount}))
+        plan.map((p) => ({key: p.key, season: p.season, part: p.part, title: p.title, status: p.status, count: p.episodes.length, newCount: p.newCount}))
       )
     }
   )

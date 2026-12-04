@@ -1,7 +1,7 @@
 // Dev tool: runs the season grouping on every podcast of the Telmi list and prints a report.
 // Usage: node test/tools/analyze-podcast-seasons.mjs rss-feed.json [report.json]
 import * as fs from 'fs'
-import {groupBySeason} from '../../public/MainEvents/Helpers/PodcastSeasons.js'
+import {groupBySeason, planSeasonPacks} from '../../public/MainEvents/Helpers/PodcastSeasons.js'
 
 const
   decode = (v) => v
@@ -51,6 +51,7 @@ for (const podcast of list) {
   const
     episodes = parseItems(xml),
     groups = groupBySeason(episodes),
+    plan = planSeasonPacks(podcast.rssFeed, podcast.title, episodes, {}, []),
     tagSeasons = [...new Set(episodes.map((e) => e.season).filter((s) => s))].sort((a, b) => a - b),
     sample = episodes.slice(0, 4).map((e) => e.title)
   report.push({
@@ -65,7 +66,9 @@ for (const podcast of list) {
   console.log(
     '== ' + podcast.title + ' | ' + episodes.length + ' ep | tags ' + JSON.stringify(tagSeasons) +
     ' (' + episodes.filter((e) => e.season).length + ' tagged) | groups ' +
-    groups.map((g) => g.season + ':' + g.episodes.length).join(' ') + '\n   ' + sample.join(' || ')
+    groups.map((g) => g.season + ':' + g.episodes.length).join(' ') + ' | ' + plan.length + ' packs, max ' +
+    Math.max(...plan.map((p) => p.episodes.length)) + ' ep\n   ' + plan.map((p) => p.title.substring(podcast.title.length + 3) + '(' + p.episodes.length + ')').join(', ').substring(0, 400) +
+    '\n   ' + sample.join(' || ')
   )
 }
 

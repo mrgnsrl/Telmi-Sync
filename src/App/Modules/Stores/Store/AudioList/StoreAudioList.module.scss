@@ -216,6 +216,8 @@
   margin: 0 0 8px;
   font-size: 13px;
   text-align: center;
+  max-height: 200px;
+  overflow-y: auto;
 }
 
 .seasonPacksItem {

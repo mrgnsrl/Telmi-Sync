@@ -102,16 +102,78 @@ const
       .map(([season, list]) => ({season, episodes: sortEpisodes(list)}))
   },
 
-  seasonKey = (storeUrl, season) => storeUrl + '#' + (season === null ? 'all' : season),
+  // A pack is navigated with the console buttons: past this size it is split by publication date.
+  MAX_PACK_EPISODES = 60,
 
-  seasonTitle = (storeTitle, season, labels = {}) => {
-    if (season === null) {
-      return storeTitle
+  dateParts = (episode) => {
+    const t = parseDate(episode.created_at)
+    if (t === 0) {
+      return null
     }
-    if (season === 'extra') {
-      return storeTitle + ' - ' + (labels.extra || 'Bonus')
+    const d = new Date(t)
+    return {year: d.getUTCFullYear(), month: d.getUTCMonth() + 1}
+  },
+
+  groupEpisodesBy = (episodes, keyOf) => {
+    const map = new Map()
+    episodes.forEach((e) => {
+      const k = keyOf(e)
+      if (!map.has(k)) {
+        map.set(k, [])
+      }
+      map.get(k).push(e)
+    })
+    return [...map.entries()].sort(([a], [b]) => (a < b ? -1 : (a > b ? 1 : 0)))
+  },
+
+  /**
+   * Splits a too long season by year, then quarter, then month. Date based parts stay stable
+   * when the feed drops its oldest episodes, and new episodes only change the latest part.
+   * @returns {{part: string|null, episodes: object[]}[]} part ids: '2024', '2024-q1', '2024-03', 'undated'
+   */
+  splitByDate = (episodes) => {
+    if (episodes.length <= MAX_PACK_EPISODES) {
+      return [{part: null, episodes}]
     }
-    return storeTitle + ' - ' + (labels.season || 'Saison') + ' ' + season
+    const parts = []
+    groupEpisodesBy(episodes, (e) => {
+      const d = dateParts(e)
+      return d === null ? 'undated' : String(d.year)
+    }).forEach(([year, yearEpisodes]) => {
+      if (year === 'undated' || yearEpisodes.length <= MAX_PACK_EPISODES) {
+        return parts.push({part: year, episodes: sortEpisodes(yearEpisodes)})
+      }
+      groupEpisodesBy(yearEpisodes, (e) => year + '-q' + Math.ceil(dateParts(e).month / 3)).forEach(([quarter, qEpisodes]) => {
+        if (qEpisodes.length <= MAX_PACK_EPISODES) {
+          return parts.push({part: quarter, episodes: sortEpisodes(qEpisodes)})
+        }
+        groupEpisodesBy(qEpisodes, (e) => year + '-' + String(dateParts(e).month).padStart(2, '0'))
+          .forEach(([month, mEpisodes]) => parts.push({part: month, episodes: sortEpisodes(mEpisodes)}))
+      })
+    })
+    return parts
+  },
+
+  partLabel = (part, labels = {}) => {
+    if (part === 'undated') {
+      return labels.undated || 'Sans date'
+    }
+    const q = /^(\d{4})-q(\d)$/.exec(part)
+    if (q !== null) {
+      return q[1] + ' ' + (labels.quarter || 'T') + q[2]
+    }
+    const m = /^(\d{4})-(\d{2})$/.exec(part)
+    return m !== null ? m[2] + '/' + m[1] : part
+  },
+
+  seasonKey = (storeUrl, season, part = null) =>
+    storeUrl + '#' + (season === null ? 'all' : season) + (part === null ? '' : '#' + part),
+
+  seasonTitle = (storeTitle, season, labels = {}, part = null) => {
+    const
+      seasonName = season === null ? null : (season === 'extra' ? (labels.extra || 'Hors saison') : (labels.season || 'Saison') + ' ' + season),
+      names = [storeTitle, seasonName, part === null ? null : partLabel(part, labels)].filter((v) => v !== null)
+    return names.join(' - ')
   },
 
   /**
@@ -121,9 +183,9 @@ const
    * @returns plan items with status 'new' | 'update' | 'uptodate'
    */
   planSeasonPacks = (storeUrl, storeTitle, episodes, records = {}, localUuids = null, labels = {}) =>
-    groupBySeason(episodes).map(({season, episodes}) => {
+    groupBySeason(episodes).flatMap(({season, episodes}) => splitByDate(episodes).map(({part, episodes}) => {
       const
-        key = seasonKey(storeUrl, season),
+        key = seasonKey(storeUrl, season, part),
         record = records[key] || null,
         ids = episodes.map(episodeId),
         present = record !== null && (localUuids === null || localUuids.includes(record.uuid)),
@@ -133,13 +195,14 @@ const
       return {
         key,
         season,
-        title: record ? record.title : seasonTitle(storeTitle, season, labels),
+        part,
+        title: record ? record.title : seasonTitle(storeTitle, season, labels, part),
         episodes,
         record: present ? record : null,
         newCount: present ? newIds.length : ids.length,
         status: !present ? 'new' : (changed ? 'update' : 'uptodate')
       }
-    }),
+    })),
 
   planToBuild = (plan) => plan.filter((p) => p.status !== 'uptodate'),
 
@@ -175,6 +238,7 @@ const
   makeRecord = (storeUrl, planItem, audioList, now = Date.now()) => ({
     storeUrl,
     season: planItem.season,
+    part: planItem.part === undefined ? null : planItem.part,
     title: audioList.title,
     uuid: audioList.uuid,
     version: audioList.version,
@@ -191,6 +255,8 @@ export {
   groupBySeason,
   seasonKey,
   seasonTitle,
+  splitByDate,
+  partLabel,
   planSeasonPacks,
   planToBuild,
   buildSeasonAudioList,

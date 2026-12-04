@@ -19,7 +19,12 @@ function StoreSeasonPacks({store, storeData}) {
     options = useMemo(
       () => ({
         question: getLocale('which-story'),
-        labels: {season: getLocale('season-packs-season'), extra: getLocale('season-packs-extra')}
+        labels: {
+          season: getLocale('season-packs-season'),
+          extra: getLocale('season-packs-extra'),
+          quarter: getLocale('season-packs-quarter'),
+          undated: getLocale('season-packs-undated')
+        }
       }),
       [getLocale]
     ),
@@ -59,7 +64,11 @@ function StoreSeasonPacks({store, storeData}) {
     <p className={styles.seasonPacksSummary}>
       {
         plan.map((p) => <span key={p.key} className={styles.seasonPacksItem}>
-          {p.season === null ? getLocale('season-packs-all') : (p.season === 'extra' ? getLocale('season-packs-extra') : getLocale('season-packs-season') + ' ' + p.season)}
+          {
+            p.title.startsWith(storeData.store.title + ' - ')
+              ? p.title.substring(storeData.store.title.length + 3)
+              : (p.season === null ? getLocale('season-packs-all') : p.title)
+          }
           {' : '}
           {p.count}
           {p.status === 'new' && ' · ' + getLocale('season-packs-status-new')}

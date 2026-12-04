@@ -74,3 +74,23 @@ test('episodes tagged bonus but titled with a season go to that season', () => {
   const eps = [1, 2, 3].map((n) => ep(n, undefined, {title: 'X [S0' + n + ' - EP01]', episodeType: 'bonus'}))
   assert.deepEqual(groupBySeason(eps).map((x) => x.season), [1, 2, 3])
 })
+
+test('long seasons are split by year, then quarter, then month', async () => {
+  const {splitByDate, planSeasonPacks, partLabel} = await import('../public/MainEvents/Helpers/PodcastSeasons.js')
+  const day = (y, m, d, n) => ({title: 't' + n, guid: 'g' + n, created_at: new Date(Date.UTC(y, m - 1, d)).toUTCString(), download: 'u' + n})
+  const short = [day(2024, 1, 1, 1), day(2025, 1, 1, 2)]
+  assert.deepEqual(splitByDate(short).map((p) => p.part), [null])
+  const eps = []
+  for (let i = 0; i < 40; i++) eps.push(day(2023, 1 + (i % 12), 1 + (i % 28), 'a' + i))
+  for (let i = 0; i < 365; i++) eps.push(day(2024, 1 + Math.floor(i / 31) % 12, 1 + (i % 28), 'b' + i))
+  const parts = splitByDate(eps)
+  assert.equal(parts[0].part, '2023')
+  assert.ok(parts.every((p) => p.episodes.length <= 60))
+  assert.equal(parts.reduce((n, p) => n + p.episodes.length, 0), 405)
+  assert.equal(partLabel('2024-q2', {quarter: 'T'}), '2024 T2')
+  assert.equal(partLabel('2024-03'), '03/2024')
+  const plan = planSeasonPacks('u', 'Pod', eps, {}, [])
+  assert.ok(plan.length > 2)
+  assert.equal(plan[0].title, 'Pod - 2023')
+  assert.equal(new Set(plan.map((p) => p.key)).size, plan.length)
+})
