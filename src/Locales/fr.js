@@ -363,6 +363,7 @@ const fr = {
   'wifi-status-none': 'Aucun rapport : la console n\'a pas encore démarré avec le Wi-Fi configuré (ou n\'a pas la version Telmi OS du fork).',
   'season-packs-quarter-spoken': 'trimestre',
   'season-packs-months': 'janvier,février,mars,avril,mai,juin,juillet,août,septembre,octobre,novembre,décembre',
+  'wifi-local-network-blocked': 'Le Mac bloque l\'accès au réseau local pour cette application. Ouvrez Réglages Système > Confidentialité et sécurité > Réseau local, activez Electron (ou Telmi Sync), puis relancez l\'application.',
   'stories-create-pack': 'Créer le pack d\'histoires',
   'stories-pack-to-create': 'Mon pack d\'histoires à créer',
 

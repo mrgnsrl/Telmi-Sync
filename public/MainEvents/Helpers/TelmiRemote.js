@@ -184,7 +184,8 @@ const
   },
 
   // Probes the public /api/info of each host, in parallel batches.
-  scanConsoles = async (hosts, port = DEFAULT_PORT, timeout = 700, batch = 64) => {
+  // errors (optional): filled with the network error codes met, to tell "nothing there" from "blocked"
+  scanConsoles = async (hosts, port = DEFAULT_PORT, timeout = 1500, batch = 64, errors = null) => {
     const found = []
     for (let i = 0; i < hosts.length; i += batch) {
       await Promise.all(hosts.slice(i, i + batch).map(async (hostname) => {
@@ -195,6 +196,9 @@ const
           }
         } catch (e) {
           // nothing listening there
+          if (errors !== null && e.code) {
+            errors[e.code] = (errors[e.code] || 0) + 1
+          }
         }
       }))
     }

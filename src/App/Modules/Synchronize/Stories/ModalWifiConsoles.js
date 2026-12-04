@@ -61,10 +61,11 @@ function ModalWifiConsoles({selectedStories = [], setSelectedStories = noop, onC
     [notice, setNotice] = useState(null)
 
   useElectronListener('wifi-consoles-data', (c) => setConsoles(c), [setConsoles])
-  useElectronListener('wifi-consoles-scan-data', (f) => {
+  useElectronListener('wifi-consoles-scan-data', (f, scanError) => {
     setFound(f)
     setScanning(false)
-  }, [setFound, setScanning])
+    setError(scanError || null)
+  }, [setFound, setScanning, setError])
   useElectronListener('wifi-consoles-add-error', (e) => setError(e), [setError])
   useElectronListener('wifi-console-action-done', (host, channel, e) => setError(e), [setError])
   useElectronListener('wifi-console-parameters-saved', (host, e) => {

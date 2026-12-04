@@ -307,7 +307,8 @@ function mainEventTelmiWifi(mainWindow) {
       pending = readPending(),
       // last IP reported by consoles set up from their SD card, even outside the computer's own network
       hosts = [...new Set([...pending.map((p) => p.ip).filter((ip) => typeof ip === 'string'), ...candidateHosts(os.networkInterfaces())])],
-      found = (await scanConsoles(hosts)).filter((f) => !saved.includes(f.host)),
+      errors = {},
+      found = (await scanConsoles(hosts, 8080, 1500, 64, errors)).filter((f) => !saved.includes(f.host)),
       remaining = []
 
     for (const f of found) {
@@ -319,7 +320,9 @@ function mainEventTelmiWifi(mainWindow) {
         remaining.push(f)
       }
     }
-    mainWindow.webContents.send('wifi-consoles-scan-data', remaining)
+    // macOS blocks apps without the "Local Network" permission: every connection fails with EHOSTUNREACH / EPERM
+    const blocked = found.length === 0 && ((errors.EHOSTUNREACH || 0) + (errors.EPERM || 0) + (errors.EACCES || 0)) > hosts.length / 2
+    mainWindow.webContents.send('wifi-consoles-scan-data', remaining, blocked ? 'wifi-local-network-blocked' : null)
     sendConsoles()
   })
 }
