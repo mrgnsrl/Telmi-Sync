@@ -7,12 +7,13 @@ import {useState} from 'react'
 import TabStore from './Store/TabStore.js'
 import StoreContent from './Store/StoreContent.js'
 
+import StoreAudioBuilderProvider from './Store/AudioList/Provider/StoreAudioBuilderProvider.js'
+
 import styles from './Stores.module.scss'
 
 // same rule as public/MainEvents/Helpers/PodcastSources.js
 const isPodcastStore = (store) => store.podcast === true ||
   (store.podcast === undefined && store.deletable === true && !/\.json(\?|$)/i.test(store.url || ''))
-import StoreAudioBuilderProvider from './Store/AudioList/Provider/StoreAudioBuilderProvider.js'
 
 const plusTab = {tab: TabPlus, content: null}
 

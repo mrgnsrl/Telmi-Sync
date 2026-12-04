@@ -389,6 +389,9 @@ const en = {
   'season-packs-console-ok': 'Up to date on this console',
   'season-packs-console-outdated': 'Older version on this console: click to update',
   'season-packs-console-missing': 'Not on this console: click to send it',
+  'wifi-autosync-on': 'Auto update: on',
+  'wifi-autosync-off': 'Auto update: off',
+  'wifi-autosync-help': 'When a pack already on the console is updated on the computer, it is sent automatically (checked every minute while Telmi Sync is open).',
   'stories-create-pack': 'Create the stories pack',
   'stories-pack-to-create': 'My stories pack to create',
 

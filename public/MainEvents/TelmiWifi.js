@@ -3,10 +3,11 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import runProcess from './Processes/RunProcess.js'
-import {getStoresPath} from './Helpers/AppPaths.js'
+import {getStoresPath, getStoriesPath} from './Helpers/AppPaths.js'
+import {readStories} from './Helpers/Stories.js'
 import {getLatestTelmiOSUpdate} from './Helpers/ForkReleases.js'
 import {isNewerVersion, versionStringToObject} from './Helpers/Version.js'
-import {candidateHosts, deleteItem, getInfo, getLogs, getParameters, power, hostKey, listMusic, listStories, parseHost, scanConsoles, setName, setParameters, setTime} from './Helpers/TelmiRemote.js'
+import {candidateHosts, compareStories, transferStory, deleteItem, getInfo, getLogs, getParameters, power, hostKey, listMusic, listStories, parseHost, scanConsoles, setName, setParameters, setTime} from './Helpers/TelmiRemote.js'
 
 const CONSOLES_FILE = 'wifi-consoles.json'
 
@@ -119,6 +120,46 @@ function mainEventTelmiWifi(mainWindow) {
       () => startTransfer(host, token, stories)
     )
   }
+
+  // Automatic update: every minute, consoles with autoSync get the new versions of the packs they already have
+  // (a season pack rebuilt with new episodes, a story updated from a store). Runs while Telmi Sync is open.
+  let autoSyncRunning = false
+  const autoSync = async () => {
+    if (autoSyncRunning || transferTaskRunning !== null) {
+      return
+    }
+    autoSyncRunning = true
+    try {
+      const local = readStories(getStoriesPath()).stories
+      for (const c of readConsoles().filter((x) => x.autoSync === true)) {
+        const probed = await probe(c)
+        if (!probed.online) {
+          continue
+        }
+        for (const story of compareStories(local, probed.stories).outdated) {
+          try {
+            await transferStory({...toRemote(c), timeout: 60000}, story.path)
+            mainWindow.webContents.send('wifi-autosync-done', c.host, story.title, null)
+          } catch (e) {
+            mainWindow.webContents.send('wifi-autosync-done', c.host, story.title, e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable')
+            break
+          }
+        }
+      }
+    } catch (e) {
+      // next round
+    }
+    autoSyncRunning = false
+  }
+  setInterval(autoSync, 60000)
+
+  ipcMain.on('wifi-console-autosync', (event, host, enabled) => {
+    writeConsoles(readConsoles().map((c) => c.host === host ? {...c, autoSync: enabled === true} : c))
+    sendConsoles()
+    if (enabled === true) {
+      autoSync()
+    }
+  })
 
   ipcMain.on('stories-transfer-wifi', (event, host, token, stories) => {
     transferCancelled = false

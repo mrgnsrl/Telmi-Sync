@@ -249,6 +249,9 @@ function ModalWifiConsoles({selectedStories = [], setSelectedStories = noop, onC
                 <div className={styles.actions}>
                   <ButtonIconTextCheck text={getLocale('wifi-settings')}
                                        onClick={() => onSettings(c)}/>
+                  <ButtonIconTextCheck text={getLocale(c.autoSync ? 'wifi-autosync-on' : 'wifi-autosync-off')}
+                                       title={getLocale('wifi-autosync-help')}
+                                       onClick={() => ipcRenderer.send('wifi-console-autosync', c.host, !c.autoSync)}/>
                   <ButtonIconTextCheck text={getLocale(c.locked ? 'wifi-unlock' : 'wifi-lock')}
                                        onClick={() => ipcRenderer.send('wifi-console-lock', c.host, !c.locked)}/>
                   <ButtonIconTextCheck text={getLocale('wifi-content')}
