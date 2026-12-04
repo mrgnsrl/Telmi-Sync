@@ -88,7 +88,7 @@ test('setParameters sends only the keys the console accepts', async () => {
     req.on('end', () => { received = JSON.parse(Buffer.concat(chunks)); res.end('{"ok":true}') })
   })
   const port = await listen(server)
-  await set({hostname: '127.0.0.1', port, token: '1'}, {sleepTimerMinutes: 30, bootSplashscreen: '', systemAudioVolumeMax: 25})
+  await set({hostname: '127.0.0.1', port, token: '1'}, {sleepTimerMinutes: 30, directory: '/x', systemAudioVolumeMax: 25})
   assert.deepEqual(received, {sleepTimerMinutes: 30})
   close(server)
 })

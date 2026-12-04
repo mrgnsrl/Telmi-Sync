@@ -13,7 +13,8 @@ const
     'audioVolumeStartup', 'audioVolumeMax', 'screenBrightnessStartup', 'screenBrightnessMax',
     'screenOnInactivityTime', 'screenOffInactivityTime', 'musicInactivityTime', 'sleepTimerMinutes',
     'quietHoursStart', 'quietHoursEnd', 'quietHoursVolumeMax',
-    'storyDisplayTiles', 'storyDisableNightMode', 'storyDisableTimeline', 'musicDisableRepeatModes', 'debugLogs'
+    'storyDisplayTiles', 'storyDisableNightMode', 'storyDisableTimeline', 'musicDisableRepeatModes', 'debugLogs',
+    'wifiSsid', 'wifiPassword', 'remoteName', 'remoteToken', 'bootSplashscreen'
   ],
 
   parseHost = (input) => {

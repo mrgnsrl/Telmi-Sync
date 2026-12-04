@@ -47,7 +47,7 @@ const
     return null
   }
 
-// remote: settings of a console reached over Wi-Fi (no boot picture choice there).
+// remote: settings of a console reached over Wi-Fi (same settings as with the SD card).
 function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
   const
     {getLocale} = useLocale(),
@@ -202,9 +202,9 @@ function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
                            defaultValue={parameters.debugLogs === true}
                            ref={debugRef}/>
             {
-              !remote && <>
+              <>
                 <h3 className={styles.sectionTitle}>{getLocale('wifi-section')}</h3>
-                <p className={styles.sectionHelp}>{getLocale('wifi-section-help')}</p>
+                <p className={styles.sectionHelp}>{getLocale(remote ? 'wifi-section-help-remote' : 'wifi-section-help')}</p>
                 <InputText label={getLocale('wifi-ssid')}
                            key="wifi-ssid"
                            id="wifi-ssid"
@@ -233,7 +233,7 @@ function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
                            ref={remoteTokenRef}/>
               </>
             }
-            {!remote && <InputSelect label={getLocale('change-boot-splashscreen')}
+            {<InputSelect label={getLocale('change-boot-splashscreen')}
                          key="boot-splashscreen"
                          id="boot-splashscreen"
                          defaultValue={parameters.bootSplashscreen}
@@ -266,10 +266,14 @@ function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
                                        inputRef14,
                                        inputRef15,
                                        debugRef,
-                                       ...(remote ? [] : [inputRef11, wifiSsidRef, wifiPasswordRef, remoteNameRef, remoteTokenRef])
+                                       inputRef11,
+                                       wifiSsidRef,
+                                       wifiPasswordRef,
+                                       remoteNameRef,
+                                       remoteTokenRef
                                      ],
                                      (values) => {
-                                       const wifiError = remote ? null : checkWifi(values[17], values[18], values[20])
+                                       const wifiError = checkWifi(values[17], values[18], values[20])
                                        if (wifiError !== null) {
                                          return addModal((key) => {
                                            const modal = <ModalFormAlert key={key}
@@ -296,13 +300,11 @@ function ModalTelmiOSParamsForm ({parameters, remote, onValidate, onClose}) {
                                          quietHoursEnd: timeToMinutes(values[13]),
                                          quietHoursVolumeMax: Number(values[14]) / 100,
                                          debugLogs: values[15] === true,
-                                         ...(remote ? {} : {
-                                           bootSplashscreen: values[16],
-                                           wifiSsid: String(values[17] || '').trim(),
-                                           wifiPassword: String(values[18] || ''),
-                                           remoteName: String(values[19] || '').trim(),
-                                           remoteToken: String(values[20] || '').trim()
-                                         })
+                                         bootSplashscreen: values[16],
+                                         wifiSsid: String(values[17] || '').trim(),
+                                         wifiPassword: String(values[18] || ''),
+                                         remoteName: String(values[19] || '').trim(),
+                                         remoteToken: String(values[20] || '').trim()
                                        })
                                        onClose()
                                      }

@@ -241,8 +241,19 @@ function mainEventTelmiWifi(mainWindow) {
       if (c === undefined) {
         throw new Error('not found')
       }
-      await setParameters(toRemote(c), parameters)
+      const params = {...parameters}
+      if (!/^\d{6}$/.test(String(params.remoteToken || ''))) {
+        delete params.remoteToken // empty: keep the current code
+      }
+      await setParameters(toRemote(c), params)
+      // the console uses its new code and name right away: keep them for the next requests
+      writeConsoles(readConsoles().map((x) => x.host !== host ? x : {
+        ...x,
+        token: params.remoteToken || x.token,
+        name: String(params.remoteName || '').trim() || x.name
+      }))
       mainWindow.webContents.send('wifi-console-parameters-saved', host, null)
+      sendConsoles()
     } catch (e) {
       mainWindow.webContents.send('wifi-console-parameters-saved', host, e.status === 401 ? 'wifi-bad-code' : (e.status === 400 ? e.message : 'wifi-unreachable'))
     }

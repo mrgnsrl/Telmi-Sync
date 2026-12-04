@@ -335,6 +335,7 @@ const en = {
   'wifi-logs': 'Logs',
   'wifi-logs-debug-off': 'Debug mode is off: turn it on in the settings then restart the console to get logs.',
   'wifi-logs-empty': 'No logs yet.',
+  'wifi-section-help-remote': 'Network, boot picture and debug mode changes apply at the next console boot. If you change the network, the console will only be reachable again once restarted on the new network.',
   'stories-create-pack': 'Create the stories pack',
   'stories-pack-to-create': 'My stories pack to create',
 

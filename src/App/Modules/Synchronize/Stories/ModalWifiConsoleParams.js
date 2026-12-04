@@ -25,7 +25,12 @@ const DEFAULT_PARAMETERS = {
   storyDisableNightMode: false,
   storyDisableTimeline: false,
   musicDisableRepeatModes: false,
-  debugLogs: false
+  debugLogs: false,
+  wifiSsid: '',
+  wifiPassword: '',
+  remoteName: '',
+  remoteToken: '',
+  bootSplashscreen: ''
 }
 
 // Settings of a console reached over Wi-Fi: reads them, then reuses the SD card settings form.

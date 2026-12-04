@@ -50,6 +50,23 @@ function mainEventTelmiOS(mainWindow) {
 
   ipcMain.on('telmios-save-parameters', async (event, telmiDevice) => saveTelmiOSParameters(telmiDevice))
 
+  // Logs written by Telmi OS in debug mode, read from the SD card (same shape as GET /api/logs over Wi-Fi).
+  ipcMain.on('telmios-logs-get', async (event, telmiDevice) => {
+    const
+      logsDir = path.join(telmiDevice.drive, '.tmp_update', 'logs'),
+      files = {}
+    if (fs.existsSync(logsDir)) {
+      fs.readdirSync(logsDir).filter((f) => f.endsWith('.log')).forEach((f) => {
+        const content = fs.readFileSync(path.join(logsDir, f)).toString('utf8')
+        files[f] = content.length > 32768 ? content.substring(content.length - 32768) : content
+      })
+    }
+    mainWindow.webContents.send('telmios-logs-data', {
+      debugLogs: fs.existsSync(path.join(telmiDevice.drive, '.tmp_update', 'config', '.logging')),
+      files
+    })
+  })
+
   ipcMain.on(
     'telmios-update',
     async (event, telmiDevice) => {

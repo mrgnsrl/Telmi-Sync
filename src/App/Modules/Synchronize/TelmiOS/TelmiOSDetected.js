@@ -6,6 +6,8 @@ import ButtonIconGear from '../../../Components/Buttons/Icons/ButtonIconGear.js'
 import ButtonIconEject from '../../../Components/Buttons/Icons/ButtonIconEject.js'
 import ButtonIconWifi from '../../../Components/Buttons/Icons/ButtonIconWifi.js'
 import ModalWifiConsoles from '../Stories/ModalWifiConsoles.js'
+import ModalTelmiOSLogs from './ModalTelmiOSLogs.js'
+import ButtonIconGeneric from '../../../Components/Buttons/Icons/ButtonIconGeneric.js'
 import ModalTelmiOSParamsForm from './ModalTelmiOSParamsForm.js'
 
 import styles from '../Synchronize.module.scss'
@@ -43,6 +45,13 @@ function TelmiOSDetected ({telmiOS, onTransfer, children}) {
       }),
       [addModal, rmModal]
     ),
+    onLogs = useCallback(
+      () => addModal((key) => {
+        const modal = <ModalTelmiOSLogs key={key} telmiOS={telmiOS} onClose={() => rmModal(modal)}/>
+        return modal
+      }),
+      [telmiOS, addModal, rmModal]
+    ),
     onTelmiOSEject = useCallback(
       () => {
         addModal(
@@ -73,6 +82,10 @@ function TelmiOSDetected ({telmiOS, onTransfer, children}) {
             <ButtonIconWifi className={styles.telmiOSTitleIcon}
                             title={getLocale('wifi-consoles')}
                             onClick={onWifi}/>
+            <ButtonIconGeneric className={styles.telmiOSTitleIcon}
+                               icon={'\uf15c'}
+                               title={getLocale('wifi-logs')}
+                               onClick={onLogs}/>
             <ButtonIconGear className={styles.telmiOSTitleIcon}
                             title={getLocale('telmios-parameters')}
                             onClick={onTelmiOSParams}/>

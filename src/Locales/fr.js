@@ -335,6 +335,7 @@ const fr = {
   'wifi-logs': 'Journaux',
   'wifi-logs-debug-off': 'Le mode debug est désactivé : activez-le dans les réglages puis redémarrez la console pour obtenir des journaux.',
   'wifi-logs-empty': 'Aucun journal pour le moment.',
+  'wifi-section-help-remote': 'Les changements de réseau, de logo de démarrage et du mode debug s\'appliquent au prochain démarrage de la console. Si vous changez de réseau, la console ne sera plus joignable ici avant son redémarrage sur le nouveau réseau.',
   'stories-create-pack': 'Créer le pack d\'histoires',
   'stories-pack-to-create': 'Mon pack d\'histoires à créer',
 
