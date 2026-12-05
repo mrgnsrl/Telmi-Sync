@@ -494,7 +494,7 @@ const fr = {
   'wifi-mode-hours': 'Seulement sur une plage horaire',
   'wifi-hours-start': 'Plage Wi-Fi : début',
   'wifi-hours-end': 'Plage Wi-Fi : fin',
-  'wifi-quick-menu-help': 'Sur la console, START + SELECT maintenus 1 seconde ouvrent un menu pour allumer ou couper le Wi-Fi à la main.',
+  'wifi-quick-menu-help': 'Sur la console, START + SELECT maintenus 3 secondes ouvrent un menu pour allumer ou couper le Wi-Fi à la main.',
   'wifi-pair': 'Appairer',
   'wifi-pair-why': 'Échanges signés avec la console, sans code d\'accès en clair sur le réseau',
   'wifi-pair-help': 'La console affiche un code à 6 chiffres en bas de son écran pendant 2 minutes. Tapez-le ici.',
