@@ -7,8 +7,15 @@ import * as path from 'path'
 import {rmFile} from './Helpers/Files.js'
 import {parseStoreResponse} from './Helpers/StoreData.js'
 import {buildSeasonAudioList, makeRecord, planSeasonPacks, planToBuild} from './Helpers/PodcastSeasons.js'
+import {getStoriesPath} from './Helpers/AppPaths.js'
+import {readStories} from './Helpers/Stories.js'
 
 const SEASON_PACKS_FILE = 'season-packs.json'
+// Podcasts followed automatically: their season packs are created and updated in the background,
+// then sent to the consoles that have the automatic update on (see TelmiWifi.js and AUTO_PACKS_FILE).
+const FOLLOWS_FILE = 'podcast-follows.json'
+const AUTO_PACKS_FILE = 'podcast-auto-packs.json'
+const AUTO_CHECK_INTERVAL = 3 * 3600000
 
 const
   readSeasonPacks = () => {
@@ -23,6 +30,29 @@ const
     const packs = readSeasonPacks()
     packs[key] = record
     fs.writeFileSync(getStoresPath(SEASON_PACKS_FILE), JSON.stringify({packs}))
+  }
+
+const
+  readFollows = () => {
+    try {
+      const data = JSON.parse(fs.readFileSync(getStoresPath(FOLLOWS_FILE)).toString('utf8'))
+      return typeof data.follows === 'object' && data.follows !== null ? data.follows : {}
+    } catch (e) {
+      return {}
+    }
+  },
+  writeFollows = (follows) => fs.writeFileSync(getStoresPath(FOLLOWS_FILE), JSON.stringify({follows})),
+  // uuids of the packs built automatically: new ones go to the consoles by themselves
+  addAutoPack = (uuid) => {
+    let uuids = []
+    try {
+      uuids = JSON.parse(fs.readFileSync(getStoresPath(AUTO_PACKS_FILE)).toString('utf8')).uuids || []
+    } catch (e) {
+      uuids = []
+    }
+    if (!uuids.includes(uuid)) {
+      fs.writeFileSync(getStoresPath(AUTO_PACKS_FILE), JSON.stringify({uuids: [...uuids, uuid]}))
+    }
   }
 
 const checkStore = (store) => {
@@ -250,11 +280,13 @@ function mainEventStores(mainWindow) {
   )
 
   let seasonTaskRunning = null, seasonCancelled = false
-  const runSeasonBuild = (storeUrl, storeInfo, queue, options) => {
+  // auto: built in the background for a followed podcast; onDone: called when the queue is empty
+  const runSeasonBuild = (storeUrl, storeInfo, queue, options, auto = false, onDone = () => {}) => {
     if (seasonCancelled || !queue.length) {
       seasonTaskRunning = null
       mainWindow.webContents.send('season-packs-build-task', '', '', 0, 0)
-      return ipcMain.emit('local-stories-get')
+      ipcMain.emit('local-stories-get')
+      return onDone()
     }
 
     const
@@ -272,12 +304,73 @@ function mainEventStores(mainWindow) {
       mainWindow,
       path.join('Store', 'StoreBuild.js'),
       [pathJson],
-      () => writeSeasonPack(planItem.key, makeRecord(storeUrl, planItem, audioList)),
+      () => {
+        writeSeasonPack(planItem.key, makeRecord(storeUrl, planItem, audioList))
+        if (auto) {
+          addAutoPack(audioList.uuid)
+          mainWindow.webContents.send('season-packs-auto-built', audioList.title)
+        }
+      },
       (message, current, total) => mainWindow.webContents.send('season-packs-build-task', audioList.title, message, current, total),
       (error) => mainWindow.webContents.send('season-packs-build-error', audioList.title, error),
-      () => runSeasonBuild(storeUrl, storeInfo, queue, options)
+      () => runSeasonBuild(storeUrl, storeInfo, queue, options, auto, onDone)
     )
   }
+
+  // Followed podcasts: the feed is read again every 3 hours (and soon after Telmi Sync starts),
+  // new seasons get their pack and packs with new episodes are rebuilt.
+  let autoRunning = false
+  const autoUpdate = async (onlyUrl = null) => {
+    if (autoRunning || seasonTaskRunning !== null) {
+      return setTimeout(() => autoUpdate(onlyUrl), 60000)
+    }
+    autoRunning = true
+    try {
+      for (const [storeUrl, follow] of Object.entries(readFollows())) {
+        if (onlyUrl !== null && storeUrl !== onlyUrl) {
+          continue
+        }
+        try {
+          const parsed = parseStoreResponse(await requestJsonOrXml(storeUrl, {}))
+          if (!parsed || parsed.audioList !== true || !Array.isArray(parsed.data)) {
+            continue
+          }
+          const
+            localUuids = readStories(getStoriesPath()).stories.map((s) => s.uuid).filter((u) => typeof u === 'string'),
+            options = follow.options || {},
+            queue = planToBuild(seasonPlan(storeUrl, parsed.store, parsed.data, localUuids, options))
+          if (queue.length) {
+            seasonCancelled = false
+            await new Promise((resolve) => runSeasonBuild(storeUrl, parsed.store, queue, options, true, resolve))
+          }
+          writeFollows({...readFollows(), [storeUrl]: {...follow, checkedAt: Date.now()}})
+        } catch (e) {
+          // feed unreachable: next round
+        }
+      }
+    } finally {
+      autoRunning = false
+    }
+  }
+  setTimeout(() => autoUpdate(), 90000)
+  setInterval(() => autoUpdate(), AUTO_CHECK_INTERVAL)
+
+  const sendFollows = () => mainWindow.webContents.send('season-packs-follows-data', Object.keys(readFollows()))
+  ipcMain.on('season-packs-follows-get', sendFollows)
+  // options: labels, question... as for season-packs-build (the texts of the parent's language)
+  ipcMain.on('season-packs-follow', (event, storeUrl, enabled, options) => {
+    const follows = readFollows()
+    if (enabled === true) {
+      follows[storeUrl] = {options: options || {}, followedAt: Date.now()}
+    } else {
+      delete follows[storeUrl]
+    }
+    writeFollows(follows)
+    sendFollows()
+    if (enabled === true) {
+      autoUpdate(storeUrl)
+    }
+  })
 
   ipcMain.on(
     'season-packs-build',

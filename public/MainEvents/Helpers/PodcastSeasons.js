@@ -663,6 +663,9 @@ const
       category: record ? record.category : (storeInfo.copyright || ''),
       age: record ? record.age : (options.age || 0),
       description: planItem.episodes.map((e) => '- ' + (e.title || '')).join('\n'),
+      // one folder per podcast on the console, chapters / episodes played one after the other
+      series: options.storeTitle || storeInfo.title || '',
+      autoNext: isStory || typeof planItem.season === 'number',
       paginationImages: options.paginationImages === true,
       titleImages: options.titleImages === true,
       image: (planItem.episodes[0] && planItem.episodes[0].image) || storeInfo.cover,

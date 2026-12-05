@@ -11,9 +11,12 @@ const
   getFFmpegFilePath = () => {
     return getBinPath(getFFmpegFileName())
   },
-  getAudioInfos = (srcFile) => {
+  // withVolume: decodes the whole file to measure its peak (slow); without, only reads the stream header (instant)
+  getAudioInfos = (srcFile, withVolume = true) => {
     return new Promise((resolve, reject) => {
-      const stream = spawn(getFFmpegFilePath(), ['-i', srcFile, '-af', 'volumedetect', '-vn', '-sn', '-dn', '-f', 'null', process.platform === 'win32' ? 'NUL' : '/dev/null'])
+      const stream = spawn(getFFmpegFilePath(), withVolume
+        ? ['-i', srcFile, '-af', 'volumedetect', '-vn', '-sn', '-dn', '-f', 'null', process.platform === 'win32' ? 'NUL' : '/dev/null']
+        : ['-hide_banner', '-i', srcFile])
       let data = ''
       stream.stderr.on('data', (d) => {
         data += d.toString()
@@ -57,7 +60,8 @@ const
   },
   convertAudioToMp3 = (srcFile, dstMp3, forceConverting, forceVolume) => {
     return new Promise((resolve, reject) => {
-      getAudioInfos(srcFile)
+      // the peak is only needed to raise the volume: otherwise a copy needs no decoding at all
+      getAudioInfos(srcFile, forceVolume === true)
         .then(([infos, maxVolume]) => {
           const bitrate = infos.length > 4 && infos[4].endsWith('kb/s') ? parseFloat(infos[4].substring(0, infos[4].length - 5)) : 0
           if (
@@ -66,7 +70,7 @@ const
             infos[1] === '44100 hz' &&
             (infos[2] === 'mono' || infos[2] === 'stereo') &&
             bitrate >= 64 &&
-            bitrate <= 192
+            bitrate <= 320
           ) {
             try {
               fs.copyFileSync(srcFile, dstMp3)

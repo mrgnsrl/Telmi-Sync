@@ -19,6 +19,7 @@ function StoreSeasonPacks({store, storeData, consoles = [], large = false}) {
     {addModal, rmModal} = useModal(),
     localStories = useLocalStories(),
     [plan, setPlan] = useState(null),
+    [follows, setFollows] = useState([]),
     localUuids = useMemo(() => localStories.map((s) => s.uuid).filter((u) => typeof u === 'string'), [localStories]),
     options = useMemo(
       () => ({
@@ -38,6 +39,10 @@ function StoreSeasonPacks({store, storeData, consoles = [], large = false}) {
     [store.url, setPlan]
   )
   useElectronEmitter('season-packs-plan-get', payload)
+  useElectronListener('season-packs-follows-data', (urls) => setFollows(urls || []), [setFollows])
+  useElectronEmitter('season-packs-follows-get', [])
+  // a pack built in the background: refresh the plan
+  useElectronListener('season-packs-auto-built', () => ipcRenderer.send('season-packs-plan-get', ...payload), [payload])
 
   const
     toCreate = plan === null ? 0 : plan.filter((p) => p.status === 'new').length,
@@ -124,6 +129,12 @@ function StoreSeasonPacks({store, storeData, consoles = [], large = false}) {
         </li>)
       }
     </ul>
+    <label className={styles.seasonPacksFollow} title={getLocale('season-packs-follow-help')}>
+      <input type="checkbox"
+             checked={follows.includes(store.url)}
+             onChange={(e) => ipcRenderer.send('season-packs-follow', store.url, e.target.checked, options)}/>
+      {getLocale('season-packs-follow')}
+    </label>
     {
       toCreate + toUpdate > 0
         ? <ButtonIconTextDownload text={getLocale(toUpdate ? 'season-packs-update' : 'season-packs-create', toCreate + toUpdate)}

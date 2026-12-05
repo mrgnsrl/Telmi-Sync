@@ -80,41 +80,42 @@ const
     downloadImage(srcImages, {}, [], index, countFiles, callback, 0)
   },
 
-  downloadAudio = (srcAudios, dstAudios, errorDownload, index, countFiles, callback, i) => {
-    if (i >= srcAudios.length) {
+  // Episodes are downloaded 4 at a time (podcast servers are slow per connection, not per client).
+  DOWNLOADS_IN_PARALLEL = 4,
+  downloadAudios = (srcAudios, index, countFiles, callback) => {
+    const
+      urls = [...new Set(srcAudios.map((a) => a.download))],
+      byUrl = new Map(srcAudios.map((a) => [a.download, a])),
+      dstAudios = {},
+      errorDownload = []
+    let next = 0, done = 0, n = 0
+    if (!urls.length) {
       return callback(index, dstAudios, errorDownload)
     }
-
-    process.stdout.write('*downloading-files*' + (index++) + '*' + countFiles + '*')
-
-    if (dstAudios[srcAudios[i].download] !== undefined) {
-      return downloadAudio(srcAudios, dstAudios, errorDownload, index, countFiles, callback, i + 1)
+    const start = () => {
+      if (next >= urls.length) {
+        return
+      }
+      const url = urls[next++], dst = path.join(tmpFolder, 'dl-' + Date.now().toString(36) + '-' + (n++))
+      downloadFile(url, dst, () => {})
+        .then(() => {
+          dstAudios[url] = dst
+        })
+        .catch(() => {
+          errorDownload.push(byUrl.get(url))
+        })
+        .finally(() => {
+          process.stdout.write('*downloading-files*' + (index++) + '*' + countFiles + '*')
+          if (++done === urls.length) {
+            index += srcAudios.length - urls.length // duplicates count as done
+            return callback(index, dstAudios, errorDownload)
+          }
+          start()
+        })
     }
-
-    const dstAudio = path.join(tmpFolder, Date.now().toString(36))
-    downloadFile(srcAudios[i].download, dstAudio, () => {})
-      .then(() => downloadAudio(
-        srcAudios,
-        {...dstAudios, [srcAudios[i].download]: dstAudio},
-        errorDownload,
-        index,
-        countFiles,
-        callback,
-        i + 1
-      ))
-      .catch(() => downloadAudio(
-        srcAudios,
-        dstAudios,
-        [...errorDownload, srcAudios[i]],
-        index,
-        countFiles,
-        callback,
-        i + 1
-      ))
-  },
-
-  downloadAudios = (srcAudios, index, countFiles, callback) => {
-    downloadAudio(srcAudios, {}, [], index, countFiles, callback, 0)
+    for (let k = 0; k < DOWNLOADS_IN_PARALLEL; k++) {
+      start()
+    }
   },
 
   audioListToFlatArray = (audioList) => audioList.audio.reduce(
@@ -278,7 +279,10 @@ const
             ['ss' + keyAudio]: {
               image: null,
               audio: 'ss' + keyAudio + '.mp3',
-              ok: audioListToNodesFindNextAction(keyAudio, audioList.audio.length),
+              // autoNext (chapters of a story, episodes of a season): the next episode starts by itself
+              ok: audioList.autoNext === true && k + 1 < audioList.audio.length
+                ? {action: 'a' + parentKey + '.' + (k + 1), index: 0}
+                : audioListToNodesFindNextAction(keyAudio, audioList.audio.length),
               home: {action: 'a' + parentKey, index: k},
               control: {ok: false, home: true, autoplay: true}
             }
@@ -335,6 +339,8 @@ function main(jsonPath) {
         description: audioList.description,
         version: audioList.version || 0,
         age: audioList.age,
+        // packs of a same podcast are shown in one folder on the console
+        ...(typeof audioList.series === 'string' && audioList.series !== '' ? {series: audioList.series} : {})
       },
       // pack name read aloud on the console (audioList.ttsTitle when it differs from the title shown)
       titleTts = audioList.ttsTitle || metadata.title,

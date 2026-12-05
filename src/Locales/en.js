@@ -513,6 +513,8 @@ const en = {
   'wifi-stats-top': 'Most listened stories',
   'wifi-stats-empty': 'No listening recorded yet.',
   'wifi-telmios-rolled-back': 'The last Telmi OS update did not start: the console went back to the previous version.',
+  'season-packs-follow': 'Automatic download: create and update the packs by themselves',
+  'season-packs-follow-help': 'Telmi Sync reads this podcast again every 3 hours while it is open, creates the packs of new seasons, updates the others, then sends them to the consoles with automatic update on.',
 }
 
 export default en

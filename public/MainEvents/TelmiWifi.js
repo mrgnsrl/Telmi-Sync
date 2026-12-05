@@ -190,9 +190,24 @@ function mainEventTelmiWifi(mainWindow) {
         if (!probed.online) {
           continue
         }
-        for (const story of compareStories(local, probed.stories).outdated) {
+        // outdated packs, plus the new packs of followed podcasts not sent to this console yet
+        let autoPacks = []
+        try {
+          autoPacks = JSON.parse(fs.readFileSync(getStoresPath('podcast-auto-packs.json')).toString('utf8')).uuids || []
+        } catch (e) {
+          autoPacks = []
+        }
+        const
+          cmp = compareStories(local, probed.stories),
+          sent = Array.isArray(c.autoSent) ? c.autoSent : [],
+          newPacks = cmp.missing.filter((st) => autoPacks.includes(st.uuid) && !sent.includes(st.uuid))
+        for (const story of [...cmp.outdated, ...newPacks]) {
           try {
             await transferStory({...toRemote(c), timeout: 60000}, story.path)
+            if (newPacks.includes(story)) {
+              // sent once: a pack the parent deletes from the console is not sent again
+              writeConsoles(readConsoles().map((x) => x.host === c.host ? {...x, autoSent: [...(x.autoSent || []), story.uuid]} : x))
+            }
             mainWindow.webContents.send('wifi-autosync-done', c.host, story.title, null)
           } catch (e) {
             mainWindow.webContents.send('wifi-autosync-done', c.host, story.title, errorOf(c, e))
