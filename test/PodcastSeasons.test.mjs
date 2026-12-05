@@ -129,7 +129,7 @@ test('long lists are split by year, then season of the year, then month', () => 
   // December 21st starts the winter of the next year
   assert.deepEqual(splitByDate(Array.from({length: 50}, (_, i) => day(2025, 12, 21 + (i % 10), i)).concat(Array.from({length: 11}, (_, i) => day(2025, 6, 1 + i, 'x' + i)))).map((p) => p.part), ['2025', '2026'])
   const plan = planSeasonPacks('u', 'Pod', eps, {}, [])
-  assert.equal(plan[0].title, 'Pod - 2023')
+  assert.equal(plan[0].title, 'Pod - 2023 - Hiver') // more than 30 episodes in 2023: seasons of the year
   assert.equal(new Set(plan.map((p) => p.key)).size, plan.length)
 })
 
@@ -226,5 +226,21 @@ test('remaining episodes: one pack per year, per season of the year when the yea
     ep('Pourquoi la mer est salée', '2024-07-30T10:00:00Z')
   ]
   const titles = planSeasonPacks('u', 'Pod', episodes).map((p) => p.title)
-  assert.deepEqual(titles, ['Pod - Saison 1', 'Pod - Saison 2', 'Pod - 2023', 'Pod - 2024 - Hiver', 'Pod - 2024 - Été'])
+  assert.deepEqual(titles, ['Pod - Saison 1', 'Pod - Saison 2', 'Pod - 2023 à 2024'])
+})
+
+test('remaining episodes: busy years cut into seasons of the year, quiet years put together', async () => {
+  const {planSeasonPacks} = await import('../public/MainEvents/Helpers/PodcastSeasons.js')
+  const eps = [], add = (prefix, from, n, stepDays, season) => {
+    for (let i = 0; i < n; i++) {
+      const d = new Date(Date.parse(from) + i * stepDays * 86400000).toISOString()
+      eps.push({title: prefix + ' numero ' + (i + 1) + ' ' + ['lune', 'soleil', 'pluie', 'vent', 'neige'][i % 5] + ' ' + i, created_at: d, download: 'https://x/' + prefix + i + '.mp3', ...(season ? {season} : {})})
+    }
+  }
+  add('S1', '2020-01-01T10:00:00Z', 30, 1, 1); add('S2', '2020-03-01T10:00:00Z', 30, 1, 2)
+  add('Conte', '2021-01-05T10:00:00Z', 40, 9, null)   // busy 2021: seasons of the year
+  add('Fable', '2022-03-01T10:00:00Z', 3, 30, null)   // quiet 2022 and 2023: together
+  add('Mythe', '2023-02-01T10:00:00Z', 2, 30, null)
+  const titles = planSeasonPacks('u', 'Pod', eps).map((p) => p.title)
+  assert.deepEqual(titles.slice(2), ['Pod - 2021 - Hiver', 'Pod - 2021 - Printemps', 'Pod - 2021 - Été', 'Pod - 2021 - Automne', 'Pod - 2022 à 2023'])
 })

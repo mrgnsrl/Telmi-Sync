@@ -542,6 +542,7 @@ const fr = {
   'downloads-retry-all': 'Tout relancer',
   'downloads-dismiss': 'Retirer',
   'unexpected-error': 'Erreur inattendue',
+  'season-packs-to': 'à',
 }
 
 export default fr

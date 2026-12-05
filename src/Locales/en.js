@@ -543,6 +543,7 @@ const en = {
   'downloads-retry-all': 'Retry all',
   'downloads-dismiss': 'Remove',
   'unexpected-error': 'Unexpected error',
+  'season-packs-to': 'to',
 }
 
 export default en

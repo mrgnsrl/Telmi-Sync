@@ -506,31 +506,78 @@ const
     }
   }),
 
+  // packs of the remaining episodes: no pack under SMALL_PACK episodes when it can be avoided, and a year is only cut
+  // into seasons of the year above YEAR_SPLIT episodes
+  SMALL_PACK = 8,
+  YEAR_SPLIT = 30,
+
   /**
-   * Episodes that belong to no season, story or series: one pack per year, or per season of the year when the year
-   * has episodes in several of them ("Podcast - 2025 - Été"). Same part ids as splitByDate.
+   * Episodes that belong to no season, story or series, by date: one pack per year ("Podcast - 2024"), cut into
+   * seasons of the year when the year is busy ("Podcast - 2024 - Été"). Quiet years are put together
+   * ("Podcast - 2023 à 2025", part id 'span-2023': stable while its first year stays the same).
    */
   splitByPeriod = (allEpisodes) => {
     const parts = []
-    groupEpisodesBy(withFirstPartDates(allEpisodes), (e) => {
+    let span = []
+    const flushSpan = () => {
+      if (span.length) {
+        parts.push({part: 'span-' + span[0][0], episodes: sortKeepingStories(span.flatMap(([, list]) => list))})
+        span = []
+      }
+    }
+    const years = groupEpisodesBy(withFirstPartDates(allEpisodes), (e) => {
       const d = dateParts(e)
       return d === null ? 'undated' : String(d.year)
-    }).forEach(([year, yearEpisodes]) => {
+    })
+    years.forEach(([year, episodesOfYear]) => {
+      let yearEpisodes = episodesOfYear
       if (year === 'undated') {
+        return
+      }
+      if (yearEpisodes.length < SMALL_PACK) {
+        span.push([year, yearEpisodes])
+        if (span.reduce((n, [, list]) => n + list.length, 0) >= SMALL_PACK) {
+          flushSpan()
+        }
+        return
+      }
+      // a few quiet episodes just before a busy year join it rather than make a tiny pack
+      if (span.length && span.reduce((n, [, list]) => n + list.length, 0) < SMALL_PACK) {
+        yearEpisodes = [...span.flatMap(([, list]) => list), ...yearEpisodes]
+        span = []
+      }
+      flushSpan()
+      if (yearEpisodes.length <= YEAR_SPLIT) {
         return parts.push({part: year, episodes: sortKeepingStories(yearEpisodes)})
       }
-      const seasons = groupEpisodesBy(yearEpisodes, (e) => year + '-s' + dateParts(e).season)
-      if (seasons.length === 1 && yearEpisodes.length <= MAX_PACK_EPISODES) {
-        return parts.push({part: year, episodes: sortKeepingStories(yearEpisodes)})
-      }
-      seasons.forEach(([season, sEpisodes]) => {
+      groupEpisodesBy(yearEpisodes, (e) => year + '-s' + dateParts(e).season).forEach(([season, sEpisodes]) => {
         if (sEpisodes.length <= MAX_PACK_EPISODES) {
           return parts.push({part: season, episodes: sortKeepingStories(sEpisodes)})
         }
         pushMonths(parts, sEpisodes)
       })
     })
+    // a last quiet stretch too small on its own joins the previous span, if any
+    if (span.length && parts.length && /^span-/.test(parts[parts.length - 1].part)) {
+      const last = parts.pop()
+      span = [[last.part.substring(5), last.episodes], ...span]
+    }
+    flushSpan()
+    const undated = years.find(([year]) => year === 'undated')
+    if (undated !== undefined) {
+      parts.push({part: 'undated', episodes: sortKeepingStories(undated[1])})
+    }
     return parts
+  },
+
+  // years covered by a 'span-…' part: "2023 à 2025", or "2024" when they are all from the same year
+  spanText = (episodes, labels = {}) => {
+    const years = episodes.map((e) => dateParts(e)).filter((d) => d !== null).map((d) => d.year)
+    if (!years.length) {
+      return labels.undated || 'Sans date'
+    }
+    const first = Math.min(...years), last = Math.max(...years)
+    return first === last ? String(first) : first + ' ' + (labels.to || 'à') + ' ' + last
   },
 
   splitByDate = (allEpisodes) => {
@@ -618,8 +665,9 @@ const
   seasonKey = (storeUrl, season, part = null) =>
     storeUrl + '#' + (season === null ? 'all' : season) + (part === null ? '' : '#' + part),
 
-  seasonTitle = (storeTitle, group, labels = {}, part = null) =>
-    [storeTitle, groupName(group, labels), part === null ? null : (yearFirst(group) ? periodLabel(part, labels) : partLabel(part, labels))]
+  // partText: label already computed for the part (years of a 'span-…' part)
+  seasonTitle = (storeTitle, group, labels = {}, part = null, partText = null) =>
+    [storeTitle, groupName(group, labels), partText !== null ? partText : (part === null ? null : (yearFirst(group) ? periodLabel(part, labels) : partLabel(part, labels)))]
       .filter((v) => v !== null && v !== '')
       .join(' - '),
 
@@ -643,11 +691,11 @@ const
       .join(', ')
   },
 
-  spokenPackTitle = (storeTitle, group, labels = {}, part = null) => {
+  spokenPackTitle = (storeTitle, group, labels = {}, part = null, partText = null) => {
     const
       name = String(storeTitle || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s{2,}/g, ' ').trim() || storeTitle,
       g = (group !== null && typeof group === 'object') ? group : {season: group, label: null}
-    return [name, groupName(g, labels), part === null ? null : (yearFirst(g) ? periodLabel(part, labels).replace(/ - /g, ', ').toLowerCase() : spokenPart(part, labels))]
+    return [name, groupName(g, labels), partText !== null ? partText : (part === null ? null : (yearFirst(g) ? periodLabel(part, labels).replace(/ - /g, ', ').toLowerCase() : spokenPart(part, labels)))]
       .filter((v) => v !== null && v !== '')
       .join(', ')
   },
@@ -661,14 +709,19 @@ const
    * @returns plan items with status 'new' | 'update' | 'uptodate'
    */
   planSeasonPacks = (storeUrl, storeTitle, episodes, records = {}, localUuids = null, labels = {}) =>
-    groupBySeason(episodes, storeTitle).flatMap((group) => (group.season === 'rest' ? splitByPeriod(group.episodes) : splitByDate(group.episodes)).map(({part, episodes}) => {
+    groupBySeason(episodes, storeTitle).flatMap((group) => (
+      group.season === 'rest' || (group.season === null && group.episodes.length > MAX_PACK_EPISODES)
+        ? splitByPeriod(group.episodes)
+        : splitByDate(group.episodes)
+    ).map(({part, episodes}) => {
       const
         key = seasonKey(storeUrl, group.season, part),
         record = records[key] || null,
         ids = episodes.map(episodeId),
         present = record !== null && (localUuids === null || localUuids.includes(record.uuid)),
         newIds = record === null ? ids : ids.filter((id) => !record.ids.includes(id)),
-        changed = record !== null && (newIds.length > 0 || ids.length !== record.ids.length)
+        changed = record !== null && (newIds.length > 0 || ids.length !== record.ids.length),
+        partText = typeof part === 'string' && part.startsWith('span-') ? spanText(episodes, labels) : null
 
       return {
         key,
@@ -676,7 +729,9 @@ const
         kind: group.kind,
         label: group.label,
         part,
-        title: record ? record.title : seasonTitle(storeTitle, group, labels, part),
+        partText,
+        // a span of years grows with new episodes: its name follows ("2023 à 2026")
+        title: record && partText === null ? record.title : seasonTitle(storeTitle, group, labels, part, partText),
         episodes,
         record: present ? record : null,
         newCount: present ? newIds.length : ids.length,
@@ -703,7 +758,8 @@ const
         options.storeTitle || storeInfo.title || planItem.title,
         {season: planItem.season, label: planItem.label || null},
         labels,
-        planItem.part === undefined ? null : planItem.part
+        planItem.part === undefined ? null : planItem.part,
+        planItem.partText || null
       ),
       audio: planItem.episodes.map((e) => ({
         title: e.title || '',

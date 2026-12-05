@@ -7,7 +7,8 @@ const seasonPackLabels = (getLocale) => ({
   yearSeasons: getLocale('season-packs-year-seasons').split(','),
   months: getLocale('season-packs-months').split(','),
   endOf: getLocale('season-packs-end-of'),
-  part: getLocale('season-packs-part')
+  part: getLocale('season-packs-part'),
+  to: getLocale('season-packs-to')
 })
 
 export {seasonPackLabels}
