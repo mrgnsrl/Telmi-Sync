@@ -85,7 +85,7 @@ const
     }
   }
 
-function RSSFeedList() {
+function RSSFeedList({isFollowed = () => false}) {
   const
     {getLocale} = useLocale(),
     {addModal, rmModal} = useModal(),
@@ -105,7 +105,10 @@ function RSSFeedList() {
         const
           {field, ordering} = getRssFeedsOrderField(order),
           sortFn = ordering === 'asc' ? ((a, b) => a.localeCompare(b)) : ((a, b) => b.localeCompare(a)),
-          gRSSFeeds = visibleFeeds.reduce(
+          gRSSFeeds = visibleFeeds.map((f) => isFollowed(f.rssFeed, f.title)
+            // already followed: shown as such, like in the other discovery lists
+            ? {...f, cellTitle: '✓ ' + f.cellTitle, cellSubtitle: getLocale('podcast-followed') + (f.cellSubtitle ? ' · ' + f.cellSubtitle : '')}
+            : f).reduce(
             (acc, rssFeed) => {
               if (acc[rssFeed[field]] === undefined) {
                 return {
@@ -130,7 +133,7 @@ function RSSFeedList() {
           .sort(sortFn)
           .map((k) => gRSSFeeds[k])
       },
-      [visibleFeeds, order]
+      [visibleFeeds, order, isFollowed, getLocale]
     ),
 
     onSelect = useCallback(

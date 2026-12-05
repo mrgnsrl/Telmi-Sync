@@ -3,6 +3,7 @@ import {useLocale} from '../../Components/Locale/LocaleHooks.js'
 import {useElectronListener} from '../../Components/Electron/Hooks/UseElectronEvent.js'
 import {useLocalStories} from '../../Components/LocalStories/LocalStoriesHooks.js'
 import RSSFeedList from './List.js'
+import {makeFollowMatcher} from './FollowMatch.js'
 import PodcastCard from './PodcastCard.js'
 
 import styles from './Podcasts.module.scss'
@@ -32,7 +33,7 @@ function PodcastsLibrary({onOpen}) {
       () => seasonPackLabels(getLocale),
       [getLocale]
     ),
-    followedUrls = useMemo(() => (followed || []).map((p) => p.store.url), [followed]),
+    isFollowed = useMemo(() => makeFollowMatcher(followed), [followed]),
     refresh = useCallback(() => ipcRenderer.send('podcasts-followed-get', labels), [labels])
 
   useElectronListener('podcasts-followed-data', (p) => setFollowed(p), [setFollowed])
@@ -127,7 +128,7 @@ function PodcastsLibrary({onOpen}) {
       {error && <p className={styles.error}>{getLocale(error)}</p>}
       {
         discover === 'telmi'
-          ? <RSSFeedList/>
+          ? <RSSFeedList isFollowed={isFollowed}/>
           : <div className={styles.grid}>
             {discover === 'apple' && top === null && <p className={styles.muted}>{getLocale('wifi-settings-loading')}</p>}
             {
@@ -135,7 +136,7 @@ function PodcastsLibrary({onOpen}) {
                                                            title={p.title}
                                                            subtitle={p.author}
                                                            image={p.image}
-                                                           followed={followedUrls.includes(p.rssFeed)}
+                                                           followed={isFollowed(p.rssFeed, p.title)}
                                                            onFollow={() => onFollow(p)}/>)
             }
           </div>
