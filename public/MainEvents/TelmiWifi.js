@@ -83,6 +83,7 @@ const
       return {
         ...c,
         name: info.name || c.name,
+        consoleId: info.id || c.consoleId || null,
         online: true,
         error: null,
         stories: Array.isArray(stories) ? stories : [],
@@ -478,32 +479,93 @@ function mainEventTelmiWifi(mainWindow) {
     }
   }
 
-  ipcMain.on('wifi-consoles-scan', async () => {
-    const
-      saved = readConsoles().map((c) => c.host),
-      pending = readPending(),
-      // last IP reported by consoles set up from their SD card, even outside the computer's own network
-      hosts = [...new Set([...pending.map((p) => p.ip).filter((ip) => typeof ip === 'string'), ...candidateHosts(os.networkInterfaces())])],
-      errors = {},
-      found = (await scanConsoles(hosts, 8080, 1500, 64, errors)).filter((f) => !saved.includes(f.host)),
-      remaining = []
-
-    for (const f of found) {
-      const p = pending.find((x) => x.name === f.name)
-      const probed = p === undefined ? null : await probe({host: f.host, token: p.token, credential: p.credential, name: f.name})
-      if (probed !== null && probed.online) {
-        writeConsoles([...readConsoles().filter((c) => c.host !== f.host), {
-          host: f.host, token: p.token, name: f.name, ...(p.credential ? {credential: p.credential} : {})
-        }])
-      } else {
-        remaining.push(f)
-      }
+  // Looks for the consoles on the network: new ones (set up from their SD card) are added, and saved ones whose
+  // address changed (new IP given by the box) are found again by their id or their name.
+  let discovering = false
+  const discover = async (manual) => {
+    if (discovering) {
+      return
     }
-    // macOS blocks apps without the "Local Network" permission: every connection fails with EHOSTUNREACH / EPERM
-    const blocked = found.length === 0 && ((errors.EHOSTUNREACH || 0) + (errors.EPERM || 0) + (errors.EACCES || 0)) > hosts.length / 2
-    mainWindow.webContents.send('wifi-consoles-scan-data', remaining, blocked ? 'wifi-local-network-blocked' : null)
-    sendConsoles()
-  })
+    discovering = true
+    try {
+      const
+        saved = readConsoles(),
+        pending = readPending(),
+        hosts = [...new Set([
+          ...pending.map((p) => p.ip).filter((ip) => typeof ip === 'string'),
+          ...candidateHosts(os.networkInterfaces())
+        ])],
+        errors = {},
+        found = await scanConsoles(hosts, 8080, 1500, 64, errors),
+        remaining = []
+      let changed = false
+
+      for (const f of found) {
+        const current = readConsoles()
+        if (current.some((c) => c.host === f.host)) {
+          // already known at this address: remember its id for later moves
+          if (f.id && current.some((c) => c.host === f.host && c.consoleId !== f.id)) {
+            writeConsoles(current.map((c) => c.host === f.host ? {...c, consoleId: f.id} : c))
+          }
+          continue
+        }
+        // a saved console that moved: same id, or the only one with that name
+        const sameName = current.filter((c) => c.name === f.name)
+        const moved = current.find((c) => f.id && c.consoleId === f.id) || (sameName.length === 1 && !found.some((x) => x.host === sameName[0].host) ? sameName[0] : undefined)
+        if (moved !== undefined) {
+          writeConsoles(current.map((c) => c.host === moved.host ? {...c, host: f.host, consoleId: f.id || c.consoleId} : c))
+          changed = true
+          continue
+        }
+        const p = pending.find((x) => x.name === f.name)
+        const probed = p === undefined ? null : await probe({host: f.host, token: p.token, credential: p.credential, name: f.name})
+        if (probed !== null && probed.online) {
+          writeConsoles([...readConsoles().filter((c) => c.host !== f.host), {
+            host: f.host, token: p.token, name: f.name, consoleId: f.id || null, ...(p.credential ? {credential: p.credential} : {})
+          }])
+          changed = true
+        } else {
+          remaining.push(f)
+        }
+      }
+      if (manual) {
+        // macOS blocks apps without the "Local Network" permission: every connection fails with EHOSTUNREACH / EPERM
+        const blocked = found.length === 0 && ((errors.EHOSTUNREACH || 0) + (errors.EPERM || 0) + (errors.EACCES || 0)) > hosts.length / 2
+        mainWindow.webContents.send('wifi-consoles-scan-data', remaining.filter((f) => !saved.some((c) => c.host === f.host)), blocked ? 'wifi-local-network-blocked' : null)
+      }
+      if (changed || manual) {
+        sendConsoles()
+      }
+    } finally {
+      discovering = false
+    }
+  }
+
+  ipcMain.on('wifi-consoles-scan', () => discover(true))
+
+  // In the background: every 30 s each saved console is asked once (GET /api/info); if one does not answer,
+  // or none is saved yet, the network is searched (at most every 2 minutes).
+  let lastSearch = 0
+  const watch = async () => {
+    if (transferTaskRunning !== null) {
+      return
+    }
+    const consoles = readConsoles()
+    const answers = await Promise.all(consoles.map(async (c) => {
+      try {
+        await getInfo({...parseHost(c.host), timeout: 2000})
+        return true
+      } catch (e) {
+        return false
+      }
+    }))
+    if ((answers.includes(false) || !consoles.length) && Date.now() - lastSearch > 120000) {
+      lastSearch = Date.now()
+      await discover(false)
+    }
+  }
+  setTimeout(watch, 5000)
+  setInterval(watch, 30000)
 }
 
 export default mainEventTelmiWifi

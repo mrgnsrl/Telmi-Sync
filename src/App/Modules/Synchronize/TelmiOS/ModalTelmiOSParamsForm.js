@@ -167,7 +167,7 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
                         id="screen-off-inactivity-time"
                         defaultValue={parameters.screenOffInactivityTime / 60}
                         min={1}
-                        max={10}
+                        max={30}
                         step={0.5}
                         unit="minutes"
                         required={true}

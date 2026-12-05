@@ -279,7 +279,7 @@ const
         try {
           const info = await getInfo({hostname, port, timeout})
           if (info && info.telmiRemote) {
-            found.push({host: hostKey({hostname, port}), name: info.name || hostname})
+            found.push({host: hostKey({hostname, port}), name: info.name || hostname, id: info.id || null})
           }
         } catch (e) {
           // nothing listening there
