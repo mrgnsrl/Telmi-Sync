@@ -6,6 +6,8 @@ import {convertAudios} from '../Import/Helpers/AudioFile.js'
 import {getTelmiSyncParams} from '../Helpers/TelmiSyncParams.js'
 import {getStoriesPath, getTmpPath, initTmpPath} from '../Helpers/AppPaths.js'
 import {piperTTS} from '../BinFiles/PiperTTSCommand.js'
+import {audioMeanVolume} from '../BinFiles/FFmpegCommand.js'
+import {runConcurrentPool} from '../Helpers/ConcurrencyPool.js'
 import {generateDirNameStory} from '../../Helpers/Stories.js'
 import {createPathDirectories, rmDirectory} from '../../Helpers/Files.js'
 import {downloadFile} from '../../Helpers/Request.js'
@@ -79,6 +81,36 @@ const
   downloadImages = (srcImages, index, countFiles, callback) => {
     downloadImage(srcImages, {}, [], index, countFiles, callback, 0)
   },
+
+  // Same loudness for every episode without converting them again: Telmi OS applies audios/gains.json
+  // ({"ss0.3.mp3": 4.5} in dB) while playing. Episodes already close to the target get no entry.
+  LOUDNESS_TARGET = -19,
+  writeGains = (dstFiles, dstPathAudio, index, countFiles) => new Promise((resolve) => {
+    const queue = [...dstFiles], gains = {}
+    runConcurrentPool((callback) => {
+      if (!queue.length) {
+        return false
+      }
+      const file = queue.shift()
+      process.stdout.write('*converting-audio*' + index + '*' + countFiles + '*')
+      audioMeanVolume(file)
+        .then((mean) => {
+          if (mean !== null && mean > -70) {
+            const gain = Math.max(-10, Math.min(6, LOUDNESS_TARGET - mean))
+            if (Math.abs(gain) >= 1.5) {
+              gains[path.basename(file)] = Math.round(gain * 10) / 10
+            }
+          }
+        })
+        .finally(callback)
+      return true
+    }).finally(() => {
+      if (Object.keys(gains).length) {
+        fs.writeFileSync(path.join(dstPathAudio, 'gains.json'), JSON.stringify(gains))
+      }
+      resolve()
+    })
+  }),
 
   // Episodes are downloaded 4 at a time (podcast servers are slow per connection, not per client).
   DOWNLOADS_IN_PARALLEL = 4,
@@ -487,6 +519,9 @@ function main(jsonPath) {
                         (index) => {
                           process.stdout.write('*converting-images*' + (index++) + '*' + countFiles + '*')
                           convertCoverImage(srcImagesMain[0], path.join(dstPath, 'cover.png'))
+                            .then(() => audioList.equalizeLoudness === true
+                              ? writeGains(storiesAudio.dstStories, dstPathAudio, index, countFiles)
+                              : null)
                             .then(() => {
                               process.stdout.write('*writing-metadata*' + index + '*' + countFiles + '*')
                               fs.writeFileSync(path.join(dstPath, 'nodes.json'), JSON.stringify(nodes))

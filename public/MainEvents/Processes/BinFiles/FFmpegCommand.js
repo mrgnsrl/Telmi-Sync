@@ -96,6 +96,19 @@ const
         })
     })
   },
+  // Mean loudness (dB) of a sample of the file (3 minutes after the first 30 s: skips the jingle), null if unknown.
+  audioMeanVolume = (srcFile) => new Promise((resolve) => {
+    const stream = spawn(getFFmpegFilePath(), ['-hide_banner', '-ss', '30', '-t', '180', '-i', srcFile, '-af', 'volumedetect', '-vn', '-sn', '-dn', '-f', 'null', process.platform === 'win32' ? 'NUL' : '/dev/null'])
+    let data = ''
+    stream.stderr.on('data', (d) => {
+      data += d.toString()
+    })
+    stream.on('error', () => resolve(null))
+    stream.on('close', () => {
+      const match = data.match(/ mean_volume: ([0-9.+-]+) dB/i)
+      resolve(match === null ? null : parseFloat(match[1]))
+    })
+  }),
   processStringToFFmpeg = (str) => {
     str = str.replaceAll('\'', '’')
     const aStr = []
@@ -279,5 +292,6 @@ export {
   audioRemoveSelectedTime,
   audioMuteSelectedTime,
   audioMuteUnselectedTime,
-  audioAmplify
+  audioAmplify,
+  audioMeanVolume
 }

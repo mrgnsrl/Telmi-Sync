@@ -514,6 +514,11 @@ const fr = {
   'wifi-telmios-rolled-back': 'La dernière mise à jour de Telmi OS n\'a pas démarré : la console est revenue à la version précédente.',
   'season-packs-follow': 'Téléchargement automatique : créer et mettre à jour les packs tout seul',
   'season-packs-follow-help': 'Telmi Sync relit ce podcast toutes les 3 heures quand il est ouvert, crée les packs des nouvelles saisons, met à jour les autres, puis les envoie aux consoles en mise à jour automatique.',
+  'rssfeed-filter-no-ads': 'Masquer les podcasts avec publicité',
+  'rssfeed-filter-age': 'Âge de l\'enfant :',
+  'rssfeed-filter-age-all': 'Tous',
+  'rssfeed-filter-age-n': '{0} ans',
+  'rssfeed-filter-hidden': '{0} podcast(s) masqué(s)',
 }
 
 export default fr

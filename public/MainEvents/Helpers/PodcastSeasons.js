@@ -666,7 +666,10 @@ const
       // one folder per podcast on the console, chapters / episodes played one after the other
       series: options.storeTitle || storeInfo.title || '',
       autoNext: isStory || typeof planItem.season === 'number',
-      paginationImages: options.paginationImages === true,
+      // podcasts mix very loud and very quiet episodes: same loudness on the console (audios/gains.json)
+      equalizeLoudness: options.equalizeLoudness !== false,
+      // numbered covers ("3/12") by default: a child who cannot read finds the next episode
+      paginationImages: options.paginationImages !== false,
       titleImages: options.titleImages === true,
       image: (planItem.episodes[0] && planItem.episodes[0].image) || storeInfo.cover,
       cover: storeInfo.cover,

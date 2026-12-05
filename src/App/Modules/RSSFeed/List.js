@@ -66,18 +66,46 @@ const
     }
   }
 
+// Parents' filter (kept between sessions): podcasts with ads hidden, podcasts for older children hidden.
+const
+  FILTER_KEY = 'rssfeed-safety-filter',
+  readFilter = () => {
+    try {
+      const f = JSON.parse(window.localStorage.getItem(FILTER_KEY))
+      return {noAds: f.noAds === true, maxAge: Number.isInteger(f.maxAge) ? f.maxAge : 0}
+    } catch (e) {
+      return {noAds: false, maxAge: 0}
+    }
+  },
+  saveFilter = (f) => {
+    try {
+      window.localStorage.setItem(FILTER_KEY, JSON.stringify(f))
+    } catch (e) {
+      // not kept
+    }
+  }
+
 function RSSFeedList() {
   const
     {getLocale} = useLocale(),
     {addModal, rmModal} = useModal(),
     [rssFeeds, setRssFeeds] = useState([]),
     [order, setOrder] = useState(0),
+    [filter, setFilterState] = useState(readFilter),
+    setFilter = useCallback((f) => {
+      setFilterState(f)
+      saveFilter(f)
+    }, [setFilterState]),
+    visibleFeeds = useMemo(
+      () => rssFeeds.filter((f) => !(filter.noAds && f.ads) && !(filter.maxAge > 0 && f.recommendedAge !== null && f.recommendedAge > filter.maxAge)),
+      [rssFeeds, filter]
+    ),
     rssFeedsTableData = useMemo(
       () => {
         const
           {field, ordering} = getRssFeedsOrderField(order),
           sortFn = ordering === 'asc' ? ((a, b) => a.localeCompare(b)) : ((a, b) => b.localeCompare(a)),
-          gRSSFeeds = rssFeeds.reduce(
+          gRSSFeeds = visibleFeeds.reduce(
             (acc, rssFeed) => {
               if (acc[rssFeed[field]] === undefined) {
                 return {
@@ -102,7 +130,7 @@ function RSSFeedList() {
           .sort(sortFn)
           .map((k) => gRSSFeeds[k])
       },
-      [rssFeeds, order]
+      [visibleFeeds, order]
     ),
 
     onSelect = useCallback(
@@ -140,10 +168,29 @@ function RSSFeedList() {
   useElectronEmitter('store-rssfeed-get', [])
 
   return <div className={styles.tableContainer}>
+    <div className={styles.safetyFilter}>
+      <label>
+        <input type="checkbox"
+               checked={filter.noAds}
+               onChange={(e) => setFilter({...filter, noAds: e.target.checked})}/>
+        {getLocale('rssfeed-filter-no-ads')}
+      </label>
+      <label>
+        {getLocale('rssfeed-filter-age')}
+        <select value={filter.maxAge} onChange={(e) => setFilter({...filter, maxAge: parseInt(e.target.value, 10) || 0})}>
+          <option value={0}>{getLocale('rssfeed-filter-age-all')}</option>
+          {[3, 4, 5, 6, 7, 8, 9, 10, 12].map((a) => <option key={a} value={a}>{getLocale('rssfeed-filter-age-n', a)}</option>)}
+        </select>
+      </label>
+      {
+        visibleFeeds.length < rssFeeds.length &&
+        <span className={styles.safetyFilterCount}>{getLocale('rssfeed-filter-hidden', rssFeeds.length - visibleFeeds.length)}</span>
+      }
+    </div>
     <Table titleLeft={getLocale('discover-rss-feed')}
            data={rssFeedsTableData}
            onSelect={onSelect}
-           isLoading={!rssFeedsTableData.length}
+           isLoading={!rssFeeds.length}
            additionalHeaderButtons={additionalHeaderButtons}/>
     <Banner href="https://podcasts.telmi.fr/" src={imageBanner} background="#2c1347"/>
   </div>
