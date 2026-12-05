@@ -32,8 +32,15 @@ const
             )
           },
           (res) => {
-            req.removeAllListeners('error')
             req.removeAllListeners('timeout')
+            res.on('error', (e) => {
+              file.close()
+              reject(e)
+            })
+            res.on('aborted', () => {
+              file.close()
+              reject(new Error('Connection reset : ' + fileUrl))
+            })
 
             if (res.statusCode < 200 || res.statusCode >= 400) {
               file.close()
@@ -141,10 +148,14 @@ const
             }
           },
           res => {
-            req.removeAllListeners('error')
+            // the connect timeout no longer applies, but errors still do: a connection reset while the body
+            // is read (ECONNRESET) used to be an uncaught exception that showed a crash dialog
             req.removeAllListeners('timeout')
+            res.on('error', (e) => reject(e))
+            res.on('aborted', () => reject(new Error('Connection reset : ' + urlData)))
 
             if (res.statusCode < 200 || res.statusCode >= 400) {
+              res.resume()
               return reject(new Error('statusCode=' + res.statusCode + ' : ' + urlData))
             }
 
@@ -223,6 +234,7 @@ const
             }
           }
         })
+        .catch((e) => reject(e))
     })
   }
 
