@@ -194,3 +194,23 @@ test('spoken titles drop markers, story packs say the episode number', () => {
   assert.equal(sal.ttsTitle, 'Octave et Mélo, Les bêtises')
   assert.deepEqual(sal.audio.map((a) => a.ttsTitle), ['Épisode 1, Bêtise 1', 'Épisode 2, Bêtise 2', 'Épisode 3, Bêtise 3'])
 })
+
+test('two-part stories stay in their season: the season of the other part, the period of the first part', () => {
+  const seasoned = groupBySeason([
+    ep(1, 1, {title: 'Le loup (partie 1/2)'}), ep(2, undefined, {title: 'Le loup (partie 2/2)'}),
+    ep(3, 2, {title: 'La chèvre'}), ep(4, 2, {title: 'Le chat'})
+  ])
+  assert.deepEqual(seasoned.map((g) => [g.season, g.episodes.map((e) => e.guid)]), [[1, ['g1', 'g2']], [2, ['g3', 'g4']]])
+
+  const day = (y, m, d, n, title) => ({title: title || 'Conte unique ' + n, guid: 'g' + n, created_at: new Date(Date.UTC(y, m - 1, d)).toUTCString(), download: 'u' + n})
+  const eps = []
+  for (let i = 0; i < 40; i++) eps.push(day(2024, 3, 1 + (i % 15), 'a' + i))
+  for (let i = 0; i < 40; i++) eps.push(day(2024, 7, 1 + (i % 15), 'b' + i))
+  // part 1 published at the end of spring, part 2 at the start of summer
+  eps.push(day(2024, 6, 19, 'p1', 'Le dragon (partie 1/2)'), day(2024, 6, 25, 'p2', 'Le dragon (partie 2/2)'))
+  const parts = splitByDate(groupBySeason(eps)[0].episodes)
+  const withDragon = parts.filter((p) => p.episodes.some((e) => e.title.startsWith('Le dragon')))
+  assert.equal(withDragon.length, 1)
+  assert.equal(withDragon[0].part, '2024-s2')
+  assert.deepEqual(withDragon[0].episodes.slice(-2).map((e) => e.title), ['Le dragon (partie 1/2)', 'Le dragon (partie 2/2)'])
+})

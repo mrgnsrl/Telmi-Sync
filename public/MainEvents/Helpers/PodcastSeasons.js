@@ -311,6 +311,25 @@ const
       : {...e, storyKey: normalize(story.stem), storyStem: story.stem, storyPart: story.part, storySubtitle: story.subtitle}
   }),
 
+  // A part without season goes to the season of the other parts of its story ("Le loup 2/2" with "Le loup 1/2")
+  withStorySeasons = (episodes) => {
+    const seasonsOf = new Map()
+    episodes.forEach((e) => {
+      if (e.storyKey && e.seasonNumber !== null) {
+        const counts = seasonsOf.get(e.storyKey) || new Map()
+        counts.set(e.seasonNumber, (counts.get(e.seasonNumber) || 0) + 1)
+        seasonsOf.set(e.storyKey, counts)
+      }
+    })
+    return episodes.map((e) => {
+      if (!e.storyKey || e.seasonNumber !== null || !seasonsOf.has(e.storyKey)) {
+        return e
+      }
+      const [season] = [...seasonsOf.get(e.storyKey).entries()].sort(([, a], [, b]) => b - a)[0]
+      return {...e, seasonNumber: season}
+    })
+  },
+
   bucket = (episodes, keyOf) => {
     const map = new Map()
     episodes.forEach((e) => {
@@ -391,7 +410,7 @@ const
    */
   groupBySeason = (rawEpisodes, storeTitle = '') => {
     const
-      episodes = withStories(withSeasons(cleanEpisodes(rawEpisodes))),
+      episodes = withStorySeasons(withStories(withSeasons(cleanEpisodes(rawEpisodes)))),
       bonus = episodes.filter(isBonus),
       seasoned = episodes.filter((e) => e.seasonNumber !== null && !isBonus(e)),
       others = episodes.filter((e) => e.seasonNumber === null && !isBonus(e)),
@@ -421,8 +440,11 @@ const
   // so "Hiver 2026" runs from December 21st 2025 to March 19th 2026.
   YEAR_SEASONS = ['hiver', 'printemps', 'ete', 'automne'],
 
+  // A story is filed under the date of its first part, so both parts of a short story land in the same period
+  periodDate = (episode) => episode.periodDate || episode.created_at,
+
   dateParts = (episode) => {
-    const t = parseDate(episode.created_at)
+    const t = parseDate(periodDate(episode))
     if (t === 0) {
       return null
     }
@@ -445,7 +467,7 @@ const
 
   monthPart = (e) => {
     const
-      t = new Date(parseDate(e.created_at)),
+      t = new Date(parseDate(periodDate(e))),
       month = t.getUTCMonth() + 1,
       late = SEASON_STARTS[month] !== undefined && t.getUTCDate() >= SEASON_STARTS[month]
     return t.getUTCFullYear() + '-' + String(month).padStart(2, '0') + (late ? 'b' : '')
@@ -461,11 +483,19 @@ const
    *   '2024-03' (month, '2024-03b' from the first day of the next season, '2024-03-2' second block of a crowded month),
    *   'undated'
    */
-  splitByDate = (episodes) => {
-    if (episodes.length <= MAX_PACK_EPISODES) {
-      return [{part: null, episodes}]
+  splitByDate = (allEpisodes) => {
+    if (allEpisodes.length <= MAX_PACK_EPISODES) {
+      return [{part: null, episodes: allEpisodes}]
     }
-    const parts = []
+    const
+      firstPart = new Map(),
+      parts = []
+    allEpisodes.forEach((e) => {
+      if (e.storyKey && parseDate(e.created_at) && (!firstPart.has(e.storyKey) || parseDate(e.created_at) < parseDate(firstPart.get(e.storyKey)))) {
+        firstPart.set(e.storyKey, e.created_at)
+      }
+    })
+    const episodes = allEpisodes.map((e) => (e.storyKey && firstPart.has(e.storyKey)) ? {...e, periodDate: firstPart.get(e.storyKey)} : e)
     groupEpisodesBy(episodes, (e) => {
       const d = dateParts(e)
       return d === null ? 'undated' : String(d.year)
