@@ -523,6 +523,7 @@ const fr = {
   'podcasts-auto-download-help': 'Pour tous les podcasts de l\'onglet Podcasts : toutes les 3 heures quand Telmi Sync est ouvert, les packs des nouvelles saisons sont créés, les autres mis à jour, puis envoyés aux consoles en mise à jour automatique.',
   'season-packs-follow-general': 'Activé pour tous les podcasts suivis dans les paramètres de Telmi Sync',
   'season-packs-follow-general-short': 'pour tous les podcasts (paramètres)',
+  'season-packs-preview': 'Voir les épisodes de ce pack',
 }
 
 export default fr

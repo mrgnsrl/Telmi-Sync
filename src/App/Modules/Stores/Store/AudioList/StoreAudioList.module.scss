@@ -343,3 +343,65 @@
 .seasonPacksFollowNote {
   font-weight: normal;
 }
+
+.seasonPacksPreview {
+  border: none;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+
+  &:hover {
+    color: $orange;
+  }
+}
+
+.packContentList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.packContentRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid $white15;
+}
+
+.packContentNumber {
+  min-width: 2.2em;
+  text-align: right;
+  opacity: 0.6;
+}
+
+.packContentImage {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.packContentTitle {
+  flex: 1;
+}
+
+.packContentDate {
+  opacity: 0.6;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+.packContentNew {
+  color: $purple;
+  background: $orange;
+  border-radius: 8px;
+  padding: 1px 8px;
+  font-size: 0.8em;
+  font-weight: bold;
+}

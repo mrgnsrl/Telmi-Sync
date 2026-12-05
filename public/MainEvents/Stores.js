@@ -6,7 +6,7 @@ import runProcess from './Processes/RunProcess.js'
 import * as path from 'path'
 import {rmFile} from './Helpers/Files.js'
 import {parseStoreResponse} from './Helpers/StoreData.js'
-import {buildSeasonAudioList, makeRecord, planSeasonPacks, planToBuild} from './Helpers/PodcastSeasons.js'
+import {buildSeasonAudioList, episodeId, makeRecord, planSeasonPacks, planToBuild} from './Helpers/PodcastSeasons.js'
 import {getStoriesPath} from './Helpers/AppPaths.js'
 import {readStories} from './Helpers/Stories.js'
 import {getTelmiSyncParams} from './Helpers/TelmiSyncParams.js'
@@ -276,7 +276,17 @@ function mainEventStores(mainWindow) {
       mainWindow.webContents.send(
         'season-packs-plan-data',
         storeUrl,
-        plan.map((p) => ({key: p.key, season: p.season, part: p.part, title: p.title, uuid: p.record ? p.record.uuid : null, version: p.record ? p.record.version : null, status: p.status, count: p.episodes.length, newCount: p.newCount}))
+        plan.map((p) => ({
+          key: p.key, season: p.season, part: p.part, title: p.title, uuid: p.record ? p.record.uuid : null,
+          version: p.record ? p.record.version : null, status: p.status, count: p.episodes.length, newCount: p.newCount,
+          // content of the pack, shown when the parent clicks it (new episodes flagged on an update)
+          episodes: p.episodes.map((e) => ({
+            title: e.title || '',
+            date: e.created_at || null,
+            image: e.image || null,
+            isNew: p.record !== null && !(p.record.ids || []).includes(episodeId(e))
+          }))
+        }))
       )
     }
   )

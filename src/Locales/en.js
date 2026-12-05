@@ -524,6 +524,7 @@ const en = {
   'podcasts-auto-download-help': 'For every podcast of the Podcasts tab: every 3 hours while Telmi Sync is open, the packs of new seasons are created, the others updated, then sent to the consoles with automatic update on.',
   'season-packs-follow-general': 'On for every followed podcast in the Telmi Sync settings',
   'season-packs-follow-general-short': 'for every podcast (settings)',
+  'season-packs-preview': 'See the episodes of this pack',
 }
 
 export default en

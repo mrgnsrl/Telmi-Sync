@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react'
+import {useCallback, useEffect, useMemo, useState} from 'react'
 import {useLocale} from '../../Components/Locale/LocaleHooks.js'
 import {useModal} from '../../Components/Modal/ModalHooks.js'
 import {useElectronEmitter, useElectronListener} from '../../Components/Electron/Hooks/UseElectronEvent.js'
@@ -6,6 +6,8 @@ import StoreSeasonPacks from '../Stores/Store/AudioList/StoreSeasonPacks.js'
 import StoreAudioListContent from '../Stores/Store/AudioList/StoreAudioListContent.js'
 import StoreAudioBuilderProvider from '../Stores/Store/AudioList/Provider/StoreAudioBuilderProvider.js'
 import ModalDialogConfirm from '../../Components/Modal/Templates/ModalDialogs/ModalDialogConfirm.js'
+import {useTelmiSyncParams} from '../../Components/TelmiSyncParams/TelmiSyncParamsHooks.js'
+import {seasonPackLabels} from '../Stores/Store/AudioList/SeasonPackLabels.js'
 
 import styles from './Podcasts.module.scss'
 
@@ -20,7 +22,16 @@ function PodcastDetail({podcast, onBack}) {
     [storeData, setStoreData] = useState(null),
     [consoles, setConsoles] = useState([]),
     [custom, setCustom] = useState(false),
+    [follows, setFollows] = useState([]),
+    {params} = useTelmiSyncParams(),
+    autoForAll = !!params && params.podcastsAutoDownload === true,
+    autoOn = autoForAll || follows.includes(podcast.store.url),
+    // texts of the packs built in the background, in the parent's language
+    autoOptions = useMemo(() => ({question: getLocale('which-story'), labels: seasonPackLabels(getLocale)}), [getLocale]),
     store = podcast.store
+
+  useElectronListener('season-packs-follows-data', (urls) => setFollows(urls || []), [setFollows])
+  useElectronEmitter('season-packs-follows-get', [])
 
   useElectronListener('store-remote-data', (data) => setStoreData(data), [setStoreData])
   useElectronEmitter('store-remote-get', [store])
@@ -52,6 +63,12 @@ function PodcastDetail({podcast, onBack}) {
         <p className={styles.muted}>{getLocale('podcast-episodes', podcast.episodes)}</p>
       </div>
       <div className={styles.detailActions}>
+        <button className={autoOn ? styles.primaryButton : styles.secondaryButton}
+                title={getLocale(autoForAll ? 'season-packs-follow-general' : 'season-packs-follow-help')}
+                disabled={autoForAll}
+                onClick={() => ipcRenderer.send('season-packs-follow', store.url, !autoOn, autoOptions)}>
+          {autoOn ? '✓ ' : ''}{getLocale('season-packs-follow')}
+        </button>
         <button className={styles.secondaryButton} onClick={() => setCustom((v) => !v)}>
           {getLocale(custom ? 'podcast-season-packs' : 'podcast-custom-pack')}
         </button>
@@ -63,7 +80,7 @@ function PodcastDetail({podcast, onBack}) {
       {
         storeData !== null && storeData.audioList && (custom
           ? <StoreAudioBuilderProvider><StoreAudioListContent store={store} storeData={storeData}/></StoreAudioBuilderProvider>
-          : <StoreSeasonPacks store={store} storeData={storeData} consoles={consoles} large={true}/>)
+          : <StoreSeasonPacks store={store} storeData={storeData} consoles={consoles} large={true} showFollow={false}/>)
       }
     </div>
   </div>

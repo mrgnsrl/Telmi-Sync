@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useState} from 'react'
+import {useCallback, useMemo, useRef, useState} from 'react'
 import {useLocale} from '../../../../Components/Locale/LocaleHooks.js'
 import {useModal} from '../../../../Components/Modal/ModalHooks.js'
 import {useLocalStories} from '../../../../Components/LocalStories/LocalStoriesHooks.js'
@@ -9,17 +9,19 @@ import ModalElectronTaskVisualizer from '../../../../Components/Electron/Modal/M
 import styles from './StoreAudioList.module.scss'
 import {seasonPackLabels} from './SeasonPackLabels.js'
 import {useTelmiSyncParams} from '../../../../Components/TelmiSyncParams/TelmiSyncParamsHooks.js'
+import ModalSeasonPackContent from './ModalSeasonPackContent.js'
 
 const {ipcRenderer} = window.require('electron')
 
 // "One pack per season" for podcast RSS stores: builds the missing packs and rebuilds those with new episodes.
 // consoles (optional): online Wi-Fi consoles, to show and send each pack per console
-function StoreSeasonPacks({store, storeData, consoles = [], large = false}) {
+function StoreSeasonPacks({store, storeData, consoles = [], large = false, showFollow = true}) {
   const
     {getLocale} = useLocale(),
     {addModal, rmModal} = useModal(),
     localStories = useLocalStories(),
     [plan, setPlan] = useState(null),
+    onBuildRef = useRef(null),
     [follows, setFollows] = useState([]),
     {params} = useTelmiSyncParams(),
     autoForAll = params !== null && params !== undefined && params.podcastsAutoDownload === true,
@@ -48,6 +50,9 @@ function StoreSeasonPacks({store, storeData, consoles = [], large = false}) {
   useElectronListener('season-packs-auto-built', () => ipcRenderer.send('season-packs-plan-get', ...payload), [payload])
 
   const
+    packName = (p) => p.title.startsWith(storeData.store.title + ' - ')
+      ? p.title.substring(storeData.store.title.length + 3)
+      : (p.season === null ? getLocale('season-packs-all') : p.title),
     toCreate = plan === null ? 0 : plan.filter((p) => p.status === 'new').length,
     toUpdate = plan === null ? 0 : plan.filter((p) => p.status === 'update').length,
 
@@ -73,6 +78,21 @@ function StoreSeasonPacks({store, storeData, consoles = [], large = false}) {
       [localStories, addModal, rmModal]
     ),
 
+    onPreview = useCallback(
+      (p, name) => addModal((key) => {
+        const modal = <ModalSeasonPackContent key={key}
+                                              pack={p}
+                                              name={name}
+                                              onBuild={p.status === 'uptodate' ? null : () => {
+                                                rmModal(modal)
+                                                onBuildRef.current([p.key])
+                                              }}
+                                              onClose={() => rmModal(modal)}/>
+        return modal
+      }),
+      [addModal, rmModal]
+    ),
+
     onBuild = useCallback(
       (keys) => addModal((key) => {
         const
@@ -87,6 +107,8 @@ function StoreSeasonPacks({store, storeData, consoles = [], large = false}) {
       [addModal, rmModal, payload]
     )
 
+  onBuildRef.current = onBuild
+
   if (plan === null || !plan.length) {
     return null
   }
@@ -96,11 +118,11 @@ function StoreSeasonPacks({store, storeData, consoles = [], large = false}) {
       {
         plan.map((p) => <li key={p.key} className={styles.seasonPacksRow}>
           <span className={styles.seasonPacksName}>
-            {
-              p.title.startsWith(storeData.store.title + ' - ')
-                ? p.title.substring(storeData.store.title.length + 3)
-                : (p.season === null ? getLocale('season-packs-all') : p.title)
-            }
+            <button className={styles.seasonPacksPreview}
+                    title={getLocale('season-packs-preview')}
+                    onClick={() => onPreview(p, packName(p))}>
+              {packName(p)}
+            </button>
             <span className={styles.seasonPacksCount}>{getLocale('season-packs-episodes', p.count)}</span>
             {
               p.uuid && consoles.length > 0 && <span className={styles.seasonPacksConsoles}>
@@ -132,13 +154,13 @@ function StoreSeasonPacks({store, storeData, consoles = [], large = false}) {
         </li>)
       }
     </ul>
-    <button className={autoForAll || follows.includes(store.url) ? styles.seasonPacksFollowOn : styles.seasonPacksFollow}
+    {showFollow && <button className={autoForAll || follows.includes(store.url) ? styles.seasonPacksFollowOn : styles.seasonPacksFollow}
             title={getLocale(autoForAll ? 'season-packs-follow-general' : 'season-packs-follow-help')}
             disabled={autoForAll}
             onClick={() => ipcRenderer.send('season-packs-follow', store.url, !follows.includes(store.url), options)}>
       {autoForAll || follows.includes(store.url) ? '✓ ' : ''}{getLocale('season-packs-follow')}
       {autoForAll && <span className={styles.seasonPacksFollowNote}> · {getLocale('season-packs-follow-general-short')}</span>}
-    </button>
+    </button>}
     {
       toCreate + toUpdate > 0
         ? <ButtonIconTextDownload text={getLocale(toUpdate ? 'season-packs-update' : 'season-packs-create', toCreate + toUpdate)}
