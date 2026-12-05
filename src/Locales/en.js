@@ -531,6 +531,9 @@ const en = {
   'sync-target-offline': 'offline',
   'sync-target-offline-help': 'Check that the console is on and on the same Wi-Fi network as this computer.',
   'wifi-send-selection-to': 'Send the selection to {0} over Wi-Fi',
+  'background-tasks-retry': 'Retry',
+  'retrying': 'Trying again…',
+  'downloads-in-background': 'Downloads in the background (small window in the corner)',
 }
 
 export default en

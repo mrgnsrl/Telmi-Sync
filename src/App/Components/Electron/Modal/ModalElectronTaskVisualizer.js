@@ -5,10 +5,15 @@ import ModalTaskVisualizer from '../../Modal/Templates/ModalTasksVisualizer/Moda
 import BackgroundTaskCard from '../../BackgroundTasks/BackgroundTaskCard.js'
 import {BACKGROUND_TASKS_ID} from '../../BackgroundTasks/BackgroundTasksContainer.js'
 import {useLocale} from '../../Locale/LocaleHooks.js'
+import {useTelmiSyncParams} from '../../TelmiSyncParams/TelmiSyncParamsHooks.js'
 
 import styles from '../../BackgroundTasks/BackgroundTasks.module.scss'
 
-const {ipcRenderer} = window.require('electron')
+const
+  {ipcRenderer} = window.require('electron'),
+  // downloads: shown in the corner card by default (setting downloadsInBackground), with a "Retry" button
+  // for what still failed after the automatic attempts (<task>-retry in the main process)
+  DOWNLOAD_TASKS = ['store-download', 'store-build', 'season-packs-build']
 
 function ModalElectronTaskVisualizer({taskName, dataSent, onClose, taskCancellable}) {
   const
@@ -18,8 +23,15 @@ function ModalElectronTaskVisualizer({taskName, dataSent, onClose, taskCancellab
     [errorStories, setErrorStories] = useState([]),
     [isClosable, setIsClosable] = useState(false),
     // the task keeps running in the main process: only its display moves to a small card in the corner
-    [inBackground, setInBackground] = useState(false),
+    {params} = useTelmiSyncParams(),
+    isDownload = DOWNLOAD_TASKS.includes(taskName),
+    [inBackground, setInBackground] = useState(() => isDownload && !(params && params.downloadsInBackground === false)),
     {getLocale} = useLocale(),
+    onRetry = useCallback(() => {
+      setErrorStories([])
+      setDownloadStarted(false)
+      ipcRenderer.send(taskName + '-retry')
+    }, [taskName]),
     onCancel = useCallback(() => ipcRenderer.send(taskName + '-cancel'), [taskName])
 
   useElectronListener(
@@ -77,6 +89,7 @@ function ModalElectronTaskVisualizer({taskName, dataSent, onClose, taskCancellab
                           isClosable={isClosable}
                           onCancelTask={taskCancellable ? onCancel : undefined}
                           onExpand={() => setInBackground(false)}
+                          onRetry={isDownload && isClosable && errorStories.length ? onRetry : undefined}
                           onClose={onClose}/>,
       backgroundTarget
     )
@@ -89,10 +102,14 @@ function ModalElectronTaskVisualizer({taskName, dataSent, onClose, taskCancellab
                               isClosable={isClosable}
                               onClose={onClose}
                               footer={
-                                !isClosable && backgroundTarget !== null &&
-                                <button className={styles.backgroundButton} onClick={() => setInBackground(true)}>
-                                  {getLocale('background-tasks-send')}
-                                </button>
+                                isDownload && isClosable && errorStories.length > 0
+                                  ? <button className={styles.backgroundButton} onClick={onRetry}>
+                                    {getLocale('background-tasks-retry')}
+                                  </button>
+                                  : !isClosable && backgroundTarget !== null &&
+                                  <button className={styles.backgroundButton} onClick={() => setInBackground(true)}>
+                                    {getLocale('background-tasks-send')}
+                                  </button>
                               }/>
 }
 

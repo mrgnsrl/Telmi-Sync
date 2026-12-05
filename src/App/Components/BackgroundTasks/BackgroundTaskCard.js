@@ -3,7 +3,7 @@ import ProgressBar from '../ProgressBar/ProgressBar.js'
 
 import styles from './BackgroundTasks.module.scss'
 
-function BackgroundTaskCard({processingTask, waitingTasks, errorTasks, isClosable, onCancelTask, onExpand, onClose}) {
+function BackgroundTaskCard({processingTask, waitingTasks, errorTasks, isClosable, onCancelTask, onExpand, onRetry, onClose}) {
   const {getLocale} = useLocale()
 
   return <div className={styles.card}>
@@ -32,6 +32,7 @@ function BackgroundTaskCard({processingTask, waitingTasks, errorTasks, isClosabl
     }
     {waitingTasks.length > 0 && <div className={styles.cardInfo}>{getLocale('background-tasks-waiting', waitingTasks.length)}</div>}
     {errorTasks.map((e, i) => <div key={i} className={styles.error}>{e.task} : {getLocale(e.message)}</div>)}
+    {onRetry && <button className={styles.retryButton} onClick={onRetry}>{getLocale('background-tasks-retry')}</button>}
   </div>
 }
 

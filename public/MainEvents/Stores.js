@@ -18,6 +18,9 @@ const SEASON_PACKS_FILE = 'season-packs.json'
 const FOLLOWS_FILE = 'podcast-follows.json'
 const AUTO_PACKS_FILE = 'podcast-auto-packs.json'
 const AUTO_CHECK_INTERVAL = 3 * 3600000
+// a failed download / build is tried again by itself, up to MAX_ATTEMPTS in all
+const MAX_ATTEMPTS = 3
+const RETRY_DELAY = 5000
 
 const
   readSeasonPacks = () => {
@@ -182,17 +185,21 @@ function mainEventStores(mainWindow) {
     }
   )
 
-  let downloadTaskRunning = null
-  const runDownload = (stories) => {
-    if (!stories.length) {
+  // Downloads that fail are tried again by themselves (MAX_ATTEMPTS in all), a few seconds later; the ones that
+  // still fail are kept for the "Retry" button (<task>-retry).
+  let downloadTaskRunning = null, downloadQueue = [], downloadFailed = [], downloadCancelled = false
+  const runDownload = () => {
+    if (!downloadQueue.length) {
       downloadTaskRunning = null
       mainWindow.webContents.send('store-download-task', '', '', 0, 0)
       return ipcMain.emit('local-stories-get')
     }
 
-    const story = stories.shift()
-    mainWindow.webContents.send('store-download-task', story.title, 'initialize', 0, 1)
-    mainWindow.webContents.send('store-download-waiting', stories)
+    const story = downloadQueue.shift()
+    let failure = null
+    downloadCancelled = false
+    mainWindow.webContents.send('store-download-task', story.title, (story.attempt || 1) > 1 ? 'retrying' : 'initialize', 0, 1)
+    mainWindow.webContents.send('store-download-waiting', downloadQueue)
 
     downloadTaskRunning = runProcess(
       mainWindow,
@@ -204,25 +211,50 @@ function mainEventStores(mainWindow) {
         mainWindow.webContents.send('store-download-task', story.title, message, current, total)
       },
       (error) => {
-        mainWindow.webContents.send('store-download-error', story.title, error)
+        failure = error
       },
-      () => runDownload(stories)
+      () => {
+        if (failure !== null) {
+          const attempt = story.attempt || 1
+          if (!downloadCancelled && attempt < MAX_ATTEMPTS) {
+            downloadQueue.push({...story, attempt: attempt + 1})
+            return setTimeout(runDownload, RETRY_DELAY)
+          }
+          downloadFailed.push({...story, attempt: 1})
+          mainWindow.webContents.send('store-download-error', story.title, failure)
+        }
+        runDownload()
+      }
     )
   }
-  ipcMain.on('store-download', async (event, stories) => runDownload(stories))
+  ipcMain.on('store-download', async (event, stories) => {
+    downloadQueue.push(...stories)
+    if (downloadTaskRunning === null) {
+      runDownload()
+    }
+  })
+  ipcMain.on('store-download-retry', () => {
+    downloadQueue.push(...downloadFailed.splice(0))
+    if (downloadTaskRunning === null) {
+      runDownload()
+    }
+  })
   ipcMain.on(
     'store-download-cancel',
     async () => {
       if (downloadTaskRunning !== null) {
+        downloadCancelled = true
         downloadTaskRunning.process.kill()
       }
     }
   )
 
 
-  let buildTaskRunning = null
-  ipcMain.on('store-build', async (event, audioList) => {
-    mainWindow.webContents.send('store-build-task', audioList.title, 'initialize', 0, 1)
+  let buildTaskRunning = null, buildFailed = null, buildCancelled = false
+  const runBuild = (audioList, attempt) => {
+    let failure = null
+    buildCancelled = false
+    mainWindow.webContents.send('store-build-task', audioList.title, attempt > 1 ? 'retrying' : 'initialize', 0, 1)
     mainWindow.webContents.send('store-build-waiting', [])
 
     const pathJson = path.join(initTmpPath('store'), 'store-builder.json')
@@ -240,20 +272,36 @@ function mainEventStores(mainWindow) {
         mainWindow.webContents.send('store-build-task', audioList.title, message, current, total)
       },
       (error) => {
-        mainWindow.webContents.send('store-build-error', audioList.title, error)
+        failure = error
       },
       () => {
+        if (failure !== null) {
+          if (!buildCancelled && attempt < MAX_ATTEMPTS) {
+            return setTimeout(() => runBuild(audioList, attempt + 1), RETRY_DELAY)
+          }
+          buildFailed = audioList
+          mainWindow.webContents.send('store-build-error', audioList.title, failure)
+        }
         buildTaskRunning = null
         mainWindow.webContents.send('store-build-task', '', '', 0, 0)
         ipcMain.emit('local-stories-get')
       }
     )
+  }
+  ipcMain.on('store-build', async (event, audioList) => runBuild(audioList, 1))
+  ipcMain.on('store-build-retry', () => {
+    if (buildFailed !== null && buildTaskRunning === null) {
+      const audioList = buildFailed
+      buildFailed = null
+      runBuild(audioList, 1)
+    }
   })
 
   ipcMain.on(
     'store-build-cancel',
     async () => {
       if (buildTaskRunning !== null) {
+        buildCancelled = true
         buildTaskRunning.process.kill()
       }
     }
@@ -291,7 +339,7 @@ function mainEventStores(mainWindow) {
     }
   )
 
-  let seasonTaskRunning = null, seasonCancelled = false
+  let seasonTaskRunning = null, seasonCancelled = false, seasonFailed = []
   // auto: built in the background for a followed podcast; onDone: called when the queue is empty
   const runSeasonBuild = (storeUrl, storeInfo, queue, options, auto = false, onDone = () => {}) => {
     if (seasonCancelled || !queue.length) {
@@ -303,10 +351,12 @@ function mainEventStores(mainWindow) {
 
     const
       planItem = queue.shift(),
+      attempt = planItem.attempt || 1,
       audioList = buildSeasonAudioList(planItem, storeInfo, {...options, uuid: 'fffffd-' + Date.now().toString(16) + queue.length}),
       pathJson = path.join(initTmpPath('store'), 'season-pack-builder.json')
+    let failure = null
 
-    mainWindow.webContents.send('season-packs-build-task', audioList.title, 'initialize', 0, 1)
+    mainWindow.webContents.send('season-packs-build-task', audioList.title, attempt > 1 ? 'retrying' : 'initialize', 0, 1)
     mainWindow.webContents.send('season-packs-build-waiting', queue.map((p) => ({title: p.title})))
 
     rmFile(pathJson)
@@ -324,8 +374,20 @@ function mainEventStores(mainWindow) {
         }
       },
       (message, current, total) => mainWindow.webContents.send('season-packs-build-task', audioList.title, message, current, total),
-      (error) => mainWindow.webContents.send('season-packs-build-error', audioList.title, error),
-      () => runSeasonBuild(storeUrl, storeInfo, queue, options, auto, onDone)
+      (error) => {
+        failure = error
+      },
+      () => {
+        if (failure !== null) {
+          if (!seasonCancelled && attempt < MAX_ATTEMPTS) {
+            queue.push({...planItem, attempt: attempt + 1})
+            return setTimeout(() => runSeasonBuild(storeUrl, storeInfo, queue, options, auto, onDone), RETRY_DELAY)
+          }
+          seasonFailed.push({storeUrl, storeInfo, planItem: {...planItem, attempt: 1}, options})
+          mainWindow.webContents.send('season-packs-build-error', audioList.title, failure)
+        }
+        runSeasonBuild(storeUrl, storeInfo, queue, options, auto, onDone)
+      }
     )
   }
 
@@ -419,6 +481,24 @@ function mainEventStores(mainWindow) {
       runSeasonBuild(storeUrl, storeInfo, selected, opts)
     }
   )
+
+  // "Retry" button: the packs that failed MAX_ATTEMPTS times, store after store
+  ipcMain.on('season-packs-build-retry', () => {
+    if (seasonTaskRunning !== null) {
+      return
+    }
+    const failed = seasonFailed.splice(0)
+    seasonCancelled = false
+    const next = () => {
+      if (!failed.length) {
+        return
+      }
+      const first = failed[0], same = failed.filter((f) => f.storeUrl === first.storeUrl)
+      same.forEach((f) => failed.splice(failed.indexOf(f), 1))
+      runSeasonBuild(first.storeUrl, first.storeInfo, same.map((f) => f.planItem), first.options, false, next)
+    }
+    next()
+  })
 
   ipcMain.on(
     'season-packs-build-cancel',

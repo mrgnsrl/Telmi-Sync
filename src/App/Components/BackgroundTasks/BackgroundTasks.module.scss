@@ -94,3 +94,16 @@
     background: $white20;
   }
 }
+
+.retryButton {
+  align-self: flex-start;
+  margin-top: 6px;
+  border: none;
+  border-radius: 12px;
+  padding: 4px 12px;
+  font: inherit;
+  font-weight: bold;
+  color: $purple;
+  background-color: $orange;
+  cursor: pointer;
+}
