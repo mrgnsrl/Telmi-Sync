@@ -10,6 +10,7 @@ import MusicTab from './Music/MusicTab.js'
 import MusicContent from './Music/MusicContent.js'
 
 import Import from '../Import/Import.js'
+import {TargetProvider} from './Target/TargetProvider.js'
 
 import styles from './Synchronize.module.scss'
 
@@ -24,7 +25,9 @@ function SynchronizeHome () {
     <TopBar currentModule="Synchronize"/>
     <AppContainer>
       <p className={styles.tooltip}>{getLocale('drag-drop-medias')}</p>
-      <Tabs className={styles.tabs} tabs={tabs}/>
+      <TargetProvider>
+        <Tabs className={styles.tabs} tabs={tabs}/>
+      </TargetProvider>
     </AppContainer>
   </Import>
 }

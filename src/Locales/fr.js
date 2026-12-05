@@ -524,6 +524,12 @@ const fr = {
   'season-packs-follow-general': 'Activé pour tous les podcasts suivis dans les paramètres de Telmi Sync',
   'season-packs-follow-general-short': 'pour tous les podcasts (paramètres)',
   'season-packs-preview': 'Voir les épisodes de ce pack',
+  'sync-target': 'Où envoyer les histoires et la musique',
+  'sync-target-sd': 'Carte SD',
+  'sync-target-sd-absent': 'Carte SD (non insérée)',
+  'sync-target-offline': 'hors ligne',
+  'sync-target-offline-help': 'Vérifiez que la console est allumée et sur le même réseau Wi-Fi que cet ordinateur.',
+  'wifi-send-selection-to': 'Envoyer la sélection sur {0} en Wi-Fi',
 }
 
 export default fr

@@ -145,3 +145,14 @@
 .telmiOSWifiButton .telmiOSNewCardIcon {
   font-size: 18px;
 }
+
+// SD card / Wi-Fi console chooser above the right-hand pane
+.targetRow {
+  display: flex;
+  justify-content: center;
+  padding: 6px 6px 0;
+
+  &:empty {
+    display: none;
+  }
+}

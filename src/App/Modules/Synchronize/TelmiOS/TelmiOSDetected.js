@@ -12,6 +12,7 @@ import ModalTelmiOSParamsForm from './ModalTelmiOSParamsForm.js'
 
 import styles from '../Synchronize.module.scss'
 import ModalTelmiOSEject from './ModalTelmiOSEject.js'
+import TargetSelector from '../Target/TargetSelector.js'
 
 const
   {ipcRenderer} = window.require('electron'),
@@ -69,6 +70,7 @@ function TelmiOSDetected ({telmiOS, onTransfer, children}) {
 
   return <>
     <div className={styles.telmiOS}>
+      <div className={styles.targetRow}><TargetSelector/></div>
       <h2 className={styles.telmiOSTitle}>
         <span className={styles.telmiOSTitleText}>
           {telmiOS.telmiOS.label + ' v' + telmiOS.telmiOS.version.major + '.' + telmiOS.telmiOS.version.minor + '.' + telmiOS.telmiOS.version.fix}

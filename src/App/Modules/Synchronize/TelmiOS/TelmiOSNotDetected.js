@@ -4,6 +4,7 @@ import {useModal} from '../../../Components/Modal/ModalHooks.js'
 
 import ModalTelmiOSCardMakerForm from './TelmiOSCardMaker/ModalTelmiOSCardMakerForm.js'
 import ModalWifiConsoles from '../Stories/ModalWifiConsoles.js'
+import TargetSelector from '../Target/TargetSelector.js'
 
 import styles from '../Synchronize.module.scss'
 
@@ -27,6 +28,7 @@ function TelmiOSNotDetected() {
 
 
   return <div className={styles.telmiOSInactive}>
+    <div className={styles.targetRow}><TargetSelector/></div>
     <h2 className={styles.telmiOSTitle}>
         <span className={styles.telmiOSTitleText}>
           {getLocale('telmios-not-detected')}
