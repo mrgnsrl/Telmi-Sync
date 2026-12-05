@@ -6,6 +6,7 @@ import RSSFeedList from './List.js'
 import PodcastCard from './PodcastCard.js'
 
 import styles from './Podcasts.module.scss'
+import {seasonPackLabels} from '../Stores/Store/AudioList/SeasonPackLabels.js'
 
 const {ipcRenderer} = window.require('electron')
 
@@ -20,7 +21,7 @@ function PodcastsLibrary({onOpen}) {
     [results, setResults] = useState(null),
     [error, setError] = useState(null),
     labels = useMemo(
-      () => ({season: getLocale('season-packs-season'), extra: getLocale('season-packs-extra'), quarter: getLocale('season-packs-quarter'), undated: getLocale('season-packs-undated')}),
+      () => seasonPackLabels(getLocale),
       [getLocale]
     ),
     followedUrls = useMemo(() => (followed || []).map((p) => p.store.url), [followed]),

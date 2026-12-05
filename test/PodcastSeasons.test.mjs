@@ -1,30 +1,136 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {groupBySeason, planSeasonPacks, planToBuild, buildSeasonAudioList, makeRecord, episodeId} from '../public/MainEvents/Helpers/PodcastSeasons.js'
+import {
+  groupBySeason, planSeasonPacks, planToBuild, buildSeasonAudioList, makeRecord, episodeId, storyOf, seriesOf,
+  cleanEpisodes, splitByDate, partLabel, spokenEpisodeTitle, spokenPackTitle
+} from '../public/MainEvents/Helpers/PodcastSeasons.js'
 
 const ep = (n, season, extra = {}) => ({
-  title: 'Ep ' + n, guid: 'g' + n, episode: String(n), season: season === undefined ? undefined : String(season),
-  episodeType: 'full', created_at: new Date(2024, 0, n).toUTCString(), download: 'https://x/' + n + '.mp3', image: 'i' + n, ...extra
+  title: 'Episode numéro ' + n, guid: 'g' + n, episode: String(n), season: season === undefined ? undefined : String(season),
+  episodeType: 'full', created_at: new Date(Date.UTC(2024, 0, n)).toUTCString(), download: 'https://x/' + n + '.mp3', image: 'i' + n, ...extra
+})
+const titled = (n, title, extra = {}) => ep(n, undefined, {title, episode: undefined, ...extra})
+
+test('seasons from tags, bonus apart, unseasoned episodes in "other episodes"', () => {
+  const g = groupBySeason([ep(3, 2), ep(1, 1), ep(2, 1), ep(9, 1, {episodeType: 'bonus'}), ep(8)])
+  assert.deepEqual(g.map((x) => x.season), [1, 2, 'rest', 'extra'])
+  assert.deepEqual(g[0].episodes.map((e) => e.guid), ['g1', 'g2'])
 })
 
-test('groups by season, bonus and unseasoned go to extra, sorted', () => {
-  const g = groupBySeason([ep(3, 2), ep(1, 1), ep(2, 1), ep(9, 1, {episodeType: 'bonus'}), ep(8)])
-  assert.deepEqual(g.map((x) => x.season), [1, 2, 'extra'])
-  assert.deepEqual(g[0].episodes.map((e) => e.guid), ['g1', 'g2'])
-  assert.equal(g[2].episodes.length, 2)
+test('a single tagged season (everything in season 1) is no season at all', () => {
+  const g = groupBySeason([ep(1, 1), ep(2, 1), ep(3, 1)])
+  assert.deepEqual(g.map((x) => x.season), [null])
 })
 
 test('feed without seasons gives a single group sorted by date when numbers are missing', () => {
-  const g = groupBySeason([ep(2, undefined, {episode: undefined}), ep(1, undefined, {episode: undefined})])
+  const g = groupBySeason([titled(2, 'Le loup'), titled(1, 'La chèvre')])
   assert.equal(g.length, 1)
   assert.equal(g[0].season, null)
   assert.deepEqual(g[0].episodes.map((e) => e.guid), ['g1', 'g2'])
 })
 
 test('season read from titles when the feed has no season tag', () => {
-  const g = groupBySeason([ep(1, undefined, {title: 'Saison 1 - Le début'}), ep(2, undefined, {title: 'S02E01 Retour'}), ep(3, undefined, {title: 'Season 2 ep 2'})])
+  const g = groupBySeason([titled(1, 'Saison 1 - Le début'), titled(2, 'S02E01 Retour'), titled(3, 'Season 2 ep 2')])
   assert.deepEqual(g.map((x) => [x.season, x.episodes.length]), [[1, 1], [2, 2]])
-  assert.equal(groupBySeason([ep(1, undefined, {title: 'Un conte'}), ep(2, undefined, {title: 'Saison 2 - x'})]).length, 1)
+  assert.equal(groupBySeason([titled(1, 'Un conte'), titled(2, 'Saison 2 - x'), titled(3, 'Un autre conte')]).filter((x) => typeof x.season === 'number').length, 0)
+})
+
+test('titles win over wrong season tags (Grimm Académie, Rodolphe et Gala)', () => {
+  const eps = []
+  for (let s = 1; s <= 9; s++) {
+    for (let e = 1; e <= 3; e++) {
+      eps.push(ep(s * 10 + e, 1, {title: 'Histoire ' + s + e + ' [S0' + s + ' - EP0' + (4 - e) + ']', episode: String(s * 10 + e)}))
+    }
+  }
+  eps.push(ep(99, undefined, {title: 'Hors-série de Noël', episodeType: 'bonus'}))
+  eps.push(ep(98, undefined, {title: 'Un épisode sans saison'}))
+  const g = groupBySeason(eps)
+  assert.deepEqual(g.map((x) => x.season), [1, 2, 3, 4, 5, 6, 7, 8, 9, 'rest', 'extra'])
+  assert.deepEqual(g[0].episodes.map((e) => e.title), ['Histoire 13 [S01 - EP01]', 'Histoire 12 [S01 - EP02]', 'Histoire 11 [S01 - EP03]'])
+  const r = groupBySeason([1, 2, 3, 4].map((n) => titled(n, 'S0' + Math.ceil(n / 2) + ' ▪ EP0' + n + ' ▪ Titre ' + n)))
+  assert.deepEqual(r.map((x) => x.season), [1, 2])
+})
+
+test('episodes tagged bonus but titled with a season go to that season', () => {
+  const eps = [1, 2, 3].map((n) => ep(n, undefined, {title: 'X [S0' + n + ' - EP01]', episodeType: 'bonus'}))
+  assert.deepEqual(groupBySeason(eps).map((x) => x.season), [1, 2, 3])
+})
+
+test('story of a title: stem before the part marker', () => {
+  assert.deepEqual(storyOf('Les bêtises 2/4 : Le concert à bulles'), {stem: 'Les bêtises', part: 2, subtitle: 'Le concert à bulles'})
+  assert.equal(storyOf('Le Trésor de Rackham le Rouge - 21/21').stem, 'Le Trésor de Rackham le Rouge')
+  assert.equal(storyOf('OLI en concert : Violette et les marionnettes (partie 2/2)').part, 2)
+  assert.equal(storyOf('Spark à la rescousse - part 1').stem, 'Spark à la rescousse')
+  assert.equal(storyOf('Prophète Mohamed – Épisode 6 : De la Mecque à Jérusalem').stem, 'Prophète Mohamed')
+  assert.equal(storyOf('IBRAHIM #6').stem, 'IBRAHIM')
+  assert.equal(storyOf('La Femme aux deux sourires - E02/03').stem, 'La Femme aux deux sourires')
+  assert.equal(storyOf('L\'Iliade et l\'Odyssée 3/6 : Le cheval').stem, 'L\'Iliade et l\'Odyssée')
+  assert.equal(storyOf('S08E26 Bioconscience 1/4 : Les récits').stem, 'Bioconscience')
+  assert.equal(storyOf('"Le Cavalier noir" de Jake Lamar 5/5 : La finale').stem, 'Le Cavalier noir de Jake Lamar')
+  assert.equal(storyOf('Exploration du Système solaire, 1ère partie : Du Soleil').part, 1)
+  assert.equal(storyOf('Épisode 1 - Partie 2/2 - Opération Exploratus'), null)
+  assert.equal(storyOf('Le panda roux, le carnivore végétarien !'), null)
+  assert.equal(storyOf('Journal du 20/08'), null)
+})
+
+test('series prefix, flags and dates are not series', () => {
+  assert.equal(seriesOf('Petit Lapin - Petit Lapin au camping'), 'Petit Lapin')
+  assert.equal(seriesOf('INÉDIT - La tour Eiffel'), null)
+  assert.equal(seriesOf('Juillet 2026 - Le grand voyage'), null)
+  assert.equal(seriesOf('Histoire enfant - Le foot'), null)
+  assert.equal(seriesOf('Un titre sans séparateur'), null)
+})
+
+test('stories of 3 episodes or more become packs, series too, short stories stay together in the rest', () => {
+  const eps = [
+    titled(1, 'Les bêtises 1/3 : Le zoo'), titled(5, 'Les bêtises 2/3 : Le concert'), titled(9, 'Les bêtises 3/3 : Les poules'),
+    titled(2, 'Petit Lapin - à la plage'), titled(3, 'Petit Lapin - au ski'), titled(4, 'Petit Lapin - au zoo'),
+    titled(6, 'Le loup (partie 1/2)'), titled(8, 'Le loup (partie 2/2)'), titled(7, 'Un conte seul')
+  ]
+  const g = groupBySeason(eps, 'Mon podcast')
+  assert.deepEqual(g.map((x) => [x.kind, x.label, x.episodes.length]), [['story', 'Les bêtises', 3], ['series', 'Petit Lapin', 3], ['rest', null, 3]])
+  assert.deepEqual(g[0].episodes.map((e) => e.guid), ['g1', 'g5', 'g9'])
+  assert.deepEqual(g[2].episodes.map((e) => e.title), ['Le loup (partie 1/2)', 'Le loup (partie 2/2)', 'Un conte seul'])
+})
+
+test('the show name is not a series, a story that is the whole show has no own name', () => {
+  const eps = [1, 2, 3, 4].map((n) => titled(n, 'OLI - Conte ' + n)).concat([titled(5, 'Autre conte'), titled(6, 'Encore un')])
+  assert.deepEqual(groupBySeason(eps, 'Une histoire et... Oli').map((x) => x.kind), ['all'])
+  const whole = groupBySeason([1, 2, 3].map((n) => titled(n, 'Guillemette ' + n + '/3')), 'Guillemette')
+  assert.equal(whole[0].label, null)
+  assert.equal(planSeasonPacks('u', 'Guillemette', [1, 2, 3].map((n) => titled(n, 'Guillemette ' + n + '/3')), {}, [])[0].title, 'Guillemette')
+})
+
+test('promos dropped, rebroadcasts kept once, generic titles never merged', () => {
+  const eps = cleanEpisodes([
+    titled(1, 'Le panda roux'), titled(9, 'Le panda roux'), titled(10, '(Rediff) Le panda roux'),
+    titled(2, 'Podcasts natifs du jeudi 20 août 2026'), titled(3, 'Bande-annonce de la saison'), ep(4, undefined, {episodeType: 'trailer'}),
+    titled(5, 'Épisode 1'), titled(6, 'Épisode 1')
+  ])
+  assert.deepEqual(eps.map((e) => e.guid), ['g1', 'g5', 'g6'])
+})
+
+test('long lists are split by year, then season of the year, then month', () => {
+  const day = (y, m, d, n) => ({title: 'conte ' + n, guid: 'g' + n, created_at: new Date(Date.UTC(y, m - 1, d)).toUTCString(), download: 'u' + n})
+  assert.deepEqual(splitByDate([day(2024, 1, 1, 1), day(2025, 1, 1, 2)]).map((p) => p.part), [null])
+  const eps = []
+  for (let i = 0; i < 40; i++) eps.push(day(2023, 1 + (i % 11), 1 + (i % 20), 'a' + i))
+  for (let i = 0; i < 200; i++) eps.push(day(2024, 1 + (i % 12), 1 + (i % 28), 'b' + i))
+  const parts = splitByDate(eps)
+  assert.equal(parts[0].part, '2023')
+  assert.ok(parts.every((p) => p.episodes.length <= 60))
+  assert.equal(new Set(parts.map((p) => p.part)).size, parts.length)
+  assert.equal(parts.reduce((n, p) => n + p.episodes.length, 0), 240)
+  assert.ok(parts.some((p) => /^2024-s\d$/.test(p.part)))
+  assert.equal(partLabel('2024-s1'), 'Hiver 2024')
+  assert.equal(partLabel('2024-s3'), 'Été 2024')
+  assert.equal(partLabel('2024-03'), 'Mars 2024')
+  assert.equal(partLabel('2024-06b'), 'Fin juin 2024')
+  // December 21st starts the winter of the next year
+  assert.deepEqual(splitByDate(Array.from({length: 50}, (_, i) => day(2025, 12, 21 + (i % 10), i)).concat(Array.from({length: 11}, (_, i) => day(2025, 6, 1 + i, 'x' + i)))).map((p) => p.part), ['2025', '2026'])
+  const plan = planSeasonPacks('u', 'Pod', eps, {}, [])
+  assert.equal(plan[0].title, 'Pod - 2023')
+  assert.equal(new Set(plan.map((p) => p.key)).size, plan.length)
 })
 
 test('plan: new, up to date, update with new episode, deleted local pack rebuilt', () => {
@@ -45,6 +151,16 @@ test('plan: new, up to date, update with new episode, deleted local pack rebuilt
   assert.deepEqual(planSeasonPacks(url, 'Podcast', eps, records, ['u1']).map((p) => p.status), ['new', 'uptodate'])
 })
 
+test('a story pack is updated when a new part comes out', () => {
+  const url = 'f', eps = [1, 2, 3].map((n) => titled(n, 'Tina et le trésor ' + n + '/4 : chapitre'))
+  const p1 = planSeasonPacks(url, 'Tina', eps, {}, [])
+  assert.equal(p1[0].key, 'f#story:tina-et-le-tresor')
+  const al = buildSeasonAudioList(p1[0], {cover: 'c'}, {uuid: 'u'})
+  const records = {[p1[0].key]: makeRecord(url, p1[0], al, 0)}
+  const p2 = planSeasonPacks(url, 'Tina', [...eps, titled(4, 'Tina et le trésor 4/4 : fin')], records, ['u'])
+  assert.deepEqual(p2.map((p) => [p.status, p.newCount]), [['update', 1]])
+})
+
 test('update keeps uuid and bumps version', () => {
   const p = {key: 'k', title: 't', season: 1, episodes: [ep(1, 1)], record: {uuid: 'x', version: 3, age: 4, category: 'C', ids: []}}
   const al = buildSeasonAudioList(p, {cover: 'c'})
@@ -55,59 +171,26 @@ test('update keeps uuid and bumps version', () => {
   assert.equal(episodeId({download: 'd'}), 'd')
 })
 
-test('titles win over wrong season tags (Grimm Academie style)', () => {
-  const eps = []
-  for (let s = 1; s <= 9; s++) {
-    for (let e = 1; e <= 3; e++) {
-      eps.push(ep(s * 10 + e, 1, {title: 'Histoire [S0' + s + ' - EP0' + (4 - e) + ']', episode: String(s * 10 + e)}))
-    }
-  }
-  eps.push(ep(99, undefined, {title: 'Hors-série de Noël', episodeType: 'bonus'}))
-  eps.push(ep(98, undefined, {title: 'Un épisode sans saison'}))
-  const g = groupBySeason(eps)
-  assert.deepEqual(g.map((x) => x.season), [1, 2, 3, 4, 5, 6, 7, 8, 9, 'extra'])
-  assert.deepEqual(g[0].episodes.map((e) => e.title), ['Histoire [S01 - EP01]', 'Histoire [S01 - EP02]', 'Histoire [S01 - EP03]'])
-  assert.equal(g[9].episodes.length, 2)
-})
-
-test('episodes tagged bonus but titled with a season go to that season', () => {
-  const eps = [1, 2, 3].map((n) => ep(n, undefined, {title: 'X [S0' + n + ' - EP01]', episodeType: 'bonus'}))
-  assert.deepEqual(groupBySeason(eps).map((x) => x.season), [1, 2, 3])
-})
-
-test('long seasons are split by year, then quarter, then month', async () => {
-  const {splitByDate, planSeasonPacks, partLabel} = await import('../public/MainEvents/Helpers/PodcastSeasons.js')
-  const day = (y, m, d, n) => ({title: 't' + n, guid: 'g' + n, created_at: new Date(Date.UTC(y, m - 1, d)).toUTCString(), download: 'u' + n})
-  const short = [day(2024, 1, 1, 1), day(2025, 1, 1, 2)]
-  assert.deepEqual(splitByDate(short).map((p) => p.part), [null])
-  const eps = []
-  for (let i = 0; i < 40; i++) eps.push(day(2023, 1 + (i % 12), 1 + (i % 28), 'a' + i))
-  for (let i = 0; i < 365; i++) eps.push(day(2024, 1 + Math.floor(i / 31) % 12, 1 + (i % 28), 'b' + i))
-  const parts = splitByDate(eps)
-  assert.equal(parts[0].part, '2023')
-  assert.ok(parts.every((p) => p.episodes.length <= 60))
-  assert.equal(parts.reduce((n, p) => n + p.episodes.length, 0), 405)
-  assert.equal(partLabel('2024-q2', {quarter: 'T'}), '2024 T2')
-  assert.equal(partLabel('2024-03'), '03/2024')
-  const plan = planSeasonPacks('u', 'Pod', eps, {}, [])
-  assert.ok(plan.length > 2)
-  assert.equal(plan[0].title, 'Pod - 2023')
-  assert.equal(new Set(plan.map((p) => p.key)).size, plan.length)
-})
-
-test('spoken titles drop season markers and subtitles', async () => {
-  const {spokenEpisodeTitle, spokenPackTitle, buildSeasonAudioList} = await import('../public/MainEvents/Helpers/PodcastSeasons.js')
+test('spoken titles drop markers, story packs say the episode number', () => {
   assert.equal(spokenEpisodeTitle('Un Nouvel Espoir [S09 - EP05]'), 'Un Nouvel Espoir')
   assert.equal(spokenEpisodeTitle('S02E01 Retour au château'), 'Retour au château')
   assert.equal(spokenEpisodeTitle('Saison 1 - Le début'), 'Le début')
   assert.equal(spokenEpisodeTitle('Episode 3 : La forêt'), 'La forêt')
-  assert.equal(spokenEpisodeTitle('Les Trois cheveux d\'or du diable [S09 - EP07]'), 'Les Trois cheveux d\'or du diable')
+  assert.equal(spokenEpisodeTitle('#67 Arsène'), 'Arsène')
+  assert.equal(spokenEpisodeTitle('12- Le grand retour'), 'Le grand retour')
+  assert.equal(spokenEpisodeTitle('Sur les pas de Sacha - REDIFF'), 'Sur les pas de Sacha')
   assert.equal(spokenEpisodeTitle('[S01 - EP01]'), '[S01 - EP01]')
   assert.equal(spokenPackTitle('La Grimm Académie (Histoires pour enfants)', 9), 'La Grimm Académie, Saison 9')
-  assert.equal(spokenPackTitle('Pod', 'extra'), 'Pod, Hors saison')
+  assert.equal(spokenPackTitle('Pod', 'extra'), 'Pod, Bonus et hors-séries')
   assert.equal(spokenPackTitle('Pod', null, {}, '2024-03'), 'Pod, mars 2024')
+  assert.equal(spokenPackTitle('Pod', 'rest', {}, '2024-s2'), 'Pod, Autres épisodes, printemps 2024')
   const al = buildSeasonAudioList({key: 'k', title: 'La Grimm Académie (Histoires pour enfants) - Saison 9', season: 9, part: null, episodes: [{title: 'X [S09 - EP01]', download: 'd'}], record: null}, {title: 'La Grimm Académie (Histoires pour enfants)', cover: 'c'}, {uuid: 'u'})
   assert.equal(al.ttsTitle, 'La Grimm Académie, Saison 9')
   assert.equal(al.audio[0].title, 'X [S09 - EP01]')
   assert.equal(al.audio[0].ttsTitle, 'X')
+  const story = planSeasonPacks('f', 'Octave et Mélo', [1, 2, 3].map((n) => titled(n, 'Les bêtises ' + n + '/3 : Bêtise ' + n)), {}, [])[0]
+  const sal = buildSeasonAudioList(story, {title: 'Octave et Mélo', cover: 'c'}, {uuid: 'u'})
+  assert.equal(story.title, 'Octave et Mélo - Les bêtises')
+  assert.equal(sal.ttsTitle, 'Octave et Mélo, Les bêtises')
+  assert.deepEqual(sal.audio.map((a) => a.ttsTitle), ['Épisode 1, Bêtise 1', 'Épisode 2, Bêtise 2', 'Épisode 3, Bêtise 3'])
 })

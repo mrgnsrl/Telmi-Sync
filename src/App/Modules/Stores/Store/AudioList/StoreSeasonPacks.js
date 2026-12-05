@@ -7,6 +7,7 @@ import ButtonIconTextDownload from '../../../../Components/Buttons/IconsTexts/Bu
 import ModalElectronTaskVisualizer from '../../../../Components/Electron/Modal/ModalElectronTaskVisualizer.js'
 
 import styles from './StoreAudioList.module.scss'
+import {seasonPackLabels} from './SeasonPackLabels.js'
 
 const {ipcRenderer} = window.require('electron')
 
@@ -22,14 +23,7 @@ function StoreSeasonPacks({store, storeData, consoles = [], large = false}) {
     options = useMemo(
       () => ({
         question: getLocale('which-story'),
-        labels: {
-          season: getLocale('season-packs-season'),
-          extra: getLocale('season-packs-extra'),
-          quarter: getLocale('season-packs-quarter'),
-          undated: getLocale('season-packs-undated'),
-          quarterSpoken: getLocale('season-packs-quarter-spoken'),
-          months: getLocale('season-packs-months').split(',')
-        }
+        labels: seasonPackLabels(getLocale)
       }),
       [getLocale]
     ),
