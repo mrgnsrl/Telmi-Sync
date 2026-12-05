@@ -20,6 +20,8 @@ const AUTO_PACKS_FILE = 'podcast-auto-packs.json'
 const AUTO_CHECK_INTERVAL = 3 * 3600000
 // a failed download / build is tried again by itself, up to MAX_ATTEMPTS in all
 const MAX_ATTEMPTS = 3
+// downloads still to do, kept on disk: they start again when Telmi Sync is opened again
+const QUEUE_FILE = 'downloads-queue.json'
 const RETRY_DELAY = 5000
 
 const
@@ -189,6 +191,7 @@ function mainEventStores(mainWindow) {
   // still fail are kept for the "Retry" button (<task>-retry).
   let downloadTaskRunning = null, downloadQueue = [], downloadFailed = [], downloadCancelled = false
   let buildTaskRunning = null, buildFailed = null, buildCancelled = false
+  let downloadCurrent = null, buildCurrent = null, seasonActive = null
 
   // "Téléchargements" tab: what runs, what waits and what failed, for the three kinds of downloads
   const
@@ -204,11 +207,33 @@ function mainEventStores(mainWindow) {
         ...seasonFailed.map((f) => ({task: 'season-packs-build', title: f.title, error: f.error || ''}))
       ]
     }),
+    // what is not finished yet (current ones included) and what failed, written at each step
+    persistQueues = () => {
+      try {
+        fs.writeFileSync(getStoresPath(QUEUE_FILE), JSON.stringify({
+          downloads: [...(downloadCurrent !== null ? [downloadCurrent] : []), ...downloadQueue].map((st) => ({...st, attempt: 1})),
+          build: buildCurrent,
+          season: seasonActive === null ? null : {
+            storeUrl: seasonActive.storeUrl,
+            storeInfo: seasonActive.storeInfo,
+            options: seasonActive.options,
+            auto: seasonActive.auto,
+            items: [...(seasonActive.current ? [seasonActive.current] : []), ...seasonActive.queue].map((it) => ({...it, attempt: 1}))
+          },
+          failed: {downloads: downloadFailed, build: buildFailed, seasons: seasonFailed}
+        }))
+      } catch (e) {
+        // not kept: nothing to resume
+      }
+    },
     notify = (channel, ...args) => {
       mainWindow.webContents.send(channel, ...args)
       const match = DOWNLOAD_CHANNEL.exec(channel)
       if (match === null) {
         return
+      }
+      if (match[2] !== 'task' || args[1] === 'initialize' || args[1] === 'retrying' || args[0] === '') {
+        persistQueues()
       }
       const task = match[1]
       if (match[2] === 'task') {
@@ -234,6 +259,7 @@ function mainEventStores(mainWindow) {
     } else if (task === 'season-packs-build') {
       seasonFailed = seasonFailed.filter((f) => f.title !== title)
     }
+    persistQueues()
     sendDownloads()
   })
   const runDownload = () => {
@@ -246,6 +272,7 @@ function mainEventStores(mainWindow) {
     const story = downloadQueue.shift()
     let failure = null
     downloadCancelled = false
+    downloadCurrent = story
     notify('store-download-task', story.title, (story.attempt || 1) > 1 ? 'retrying' : 'initialize', 0, 1)
     notify('store-download-waiting', downloadQueue)
 
@@ -262,6 +289,7 @@ function mainEventStores(mainWindow) {
         failure = error
       },
       () => {
+        downloadCurrent = null
         if (failure !== null) {
           const attempt = story.attempt || 1
           if (!downloadCancelled && attempt < MAX_ATTEMPTS) {
@@ -305,6 +333,7 @@ function mainEventStores(mainWindow) {
   const runBuild = (audioList, attempt) => {
     let failure = null
     buildCancelled = false
+    buildCurrent = audioList
     notify('store-build-task', audioList.title, attempt > 1 ? 'retrying' : 'initialize', 0, 1)
     notify('store-build-waiting', [])
 
@@ -333,6 +362,7 @@ function mainEventStores(mainWindow) {
           buildFailed = {...audioList, error: failure}
           notify('store-build-error', audioList.title, failure)
         }
+        buildCurrent = null
         buildTaskRunning = null
         notify('store-build-task', '', '', 0, 0)
         ipcMain.emit('local-stories-get')
@@ -396,6 +426,7 @@ function mainEventStores(mainWindow) {
   const runSeasonBuild = (storeUrl, storeInfo, queue, options, auto = false, onDone = () => {}) => {
     if (seasonCancelled || !queue.length) {
       seasonTaskRunning = null
+      seasonActive = null
       notify('season-packs-build-task', '', '', 0, 0)
       ipcMain.emit('local-stories-get')
       return onDone()
@@ -407,6 +438,7 @@ function mainEventStores(mainWindow) {
       audioList = buildSeasonAudioList(planItem, storeInfo, {...options, uuid: 'fffffd-' + Date.now().toString(16) + queue.length}),
       pathJson = path.join(initTmpPath('store'), 'season-pack-builder.json')
     let failure = null
+    seasonActive = {storeUrl, storeInfo, options, auto, queue, current: planItem}
 
     notify('season-packs-build-task', audioList.title, attempt > 1 ? 'retrying' : 'initialize', 0, 1)
     notify('season-packs-build-waiting', queue.map((p) => ({title: p.title})))
@@ -500,6 +532,35 @@ function mainEventStores(mainWindow) {
       autoRunning = false
     }
   }
+  // Telmi Sync opened again: what was not finished starts again, and the failed ones are listed again
+  const resumeQueues = () => {
+    let saved = null
+    try {
+      saved = JSON.parse(fs.readFileSync(getStoresPath(QUEUE_FILE)).toString('utf8'))
+    } catch (e) {
+      return
+    }
+    const failed = saved.failed || {}
+    downloadFailed = Array.isArray(failed.downloads) ? failed.downloads : []
+    buildFailed = failed.build || null
+    seasonFailed = Array.isArray(failed.seasons) ? failed.seasons : []
+    if (Array.isArray(saved.downloads) && saved.downloads.length) {
+      downloadQueue.push(...saved.downloads)
+      if (downloadTaskRunning === null) {
+        runDownload()
+      }
+    }
+    if (saved.build && buildTaskRunning === null) {
+      runBuild(saved.build, 1)
+    }
+    if (saved.season && Array.isArray(saved.season.items) && saved.season.items.length && seasonTaskRunning === null) {
+      seasonCancelled = false
+      runSeasonBuild(saved.season.storeUrl, saved.season.storeInfo, saved.season.items, saved.season.options || {}, saved.season.auto === true)
+    }
+    sendDownloads()
+  }
+  setTimeout(resumeQueues, 8000)
+
   setTimeout(() => autoUpdate(), 90000)
   setInterval(() => autoUpdate(), AUTO_CHECK_INTERVAL)
 

@@ -182,8 +182,8 @@ test('spoken titles drop markers, story packs say the episode number', () => {
   assert.equal(spokenEpisodeTitle('[S01 - EP01]'), '[S01 - EP01]')
   assert.equal(spokenPackTitle('La Grimm Académie (Histoires pour enfants)', 9), 'La Grimm Académie, Saison 9')
   assert.equal(spokenPackTitle('Pod', 'extra'), 'Pod, Bonus et hors-séries')
-  assert.equal(spokenPackTitle('Pod', null, {}, '2024-03'), 'Pod, mars 2024')
-  assert.equal(spokenPackTitle('Pod', 'rest', {}, '2024-s2'), 'Pod, Autres épisodes, printemps 2024')
+  assert.equal(spokenPackTitle('Pod', null, {}, '2024-03'), 'Pod, 2024, mars')
+  assert.equal(spokenPackTitle('Pod', 'rest', {}, '2024-s2'), 'Pod, 2024, printemps')
   const al = buildSeasonAudioList({key: 'k', title: 'La Grimm Académie (Histoires pour enfants) - Saison 9', season: 9, part: null, episodes: [{title: 'X [S09 - EP01]', download: 'd'}], record: null}, {title: 'La Grimm Académie (Histoires pour enfants)', cover: 'c'}, {uuid: 'u'})
   assert.equal(al.ttsTitle, 'La Grimm Académie, Saison 9')
   assert.equal(al.audio[0].title, 'X [S09 - EP01]')
@@ -213,4 +213,18 @@ test('two-part stories stay in their season: the season of the other part, the p
   assert.equal(withDragon.length, 1)
   assert.equal(withDragon[0].part, '2024-s2')
   assert.deepEqual(withDragon[0].episodes.slice(-2).map((e) => e.title), ['Le dragon (partie 1/2)', 'Le dragon (partie 2/2)'])
+})
+
+test('remaining episodes: one pack per year, per season of the year when the year has several', async () => {
+  const {planSeasonPacks} = await import('../public/MainEvents/Helpers/PodcastSeasons.js')
+  const ep = (title, date, season) => ({title, created_at: date, download: 'https://x/' + encodeURIComponent(title) + '.mp3', ...(season ? {season} : {})})
+  const episodes = [
+    ep('Saison A 1', '2023-01-10T10:00:00Z', 1), ep('Saison A 2', '2023-01-17T10:00:00Z', 1), ep('Saison A 3', '2023-01-24T10:00:00Z', 1),
+    ep('Saison B 1', '2023-03-10T10:00:00Z', 2), ep('Saison B 2', '2023-03-17T10:00:00Z', 2), ep('Saison B 3', '2023-03-24T10:00:00Z', 2),
+    ep('Le loup gourmand', '2023-02-01T10:00:00Z'), ep('La pluie qui chante', '2023-02-20T10:00:00Z'),
+    ep('Un drôle de nuage', '2024-01-05T10:00:00Z'), ep('Le grand voyage du chat', '2024-07-14T10:00:00Z'),
+    ep('Pourquoi la mer est salée', '2024-07-30T10:00:00Z')
+  ]
+  const titles = planSeasonPacks('u', 'Pod', episodes).map((p) => p.title)
+  assert.deepEqual(titles, ['Pod - Saison 1', 'Pod - Saison 2', 'Pod - 2023', 'Pod - 2024 - Hiver', 'Pod - 2024 - Été'])
 })

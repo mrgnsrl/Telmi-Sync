@@ -483,20 +483,62 @@ const
    *   '2024-03' (month, '2024-03b' from the first day of the next season, '2024-03-2' second block of a crowded month),
    *   'undated'
    */
-  splitByDate = (allEpisodes) => {
-    if (allEpisodes.length <= MAX_PACK_EPISODES) {
-      return [{part: null, episodes: allEpisodes}]
-    }
-    const
-      firstPart = new Map(),
-      parts = []
+  // the parts of a story are dated by its first part, so they stay together
+  withFirstPartDates = (allEpisodes) => {
+    const firstPart = new Map()
     allEpisodes.forEach((e) => {
       if (e.storyKey && parseDate(e.created_at) && (!firstPart.has(e.storyKey) || parseDate(e.created_at) < parseDate(firstPart.get(e.storyKey)))) {
         firstPart.set(e.storyKey, e.created_at)
       }
     })
-    const episodes = allEpisodes.map((e) => (e.storyKey && firstPart.has(e.storyKey)) ? {...e, periodDate: firstPart.get(e.storyKey)} : e)
-    groupEpisodesBy(episodes, (e) => {
+    return allEpisodes.map((e) => (e.storyKey && firstPart.has(e.storyKey)) ? {...e, periodDate: firstPart.get(e.storyKey)} : e)
+  },
+
+  // a season of the year still too long: months, then blocks
+  pushMonths = (parts, episodes) => groupEpisodesBy(episodes, monthPart).forEach(([month, mEpisodes]) => {
+    const sorted = sortKeepingStories(mEpisodes)
+    if (sorted.length <= MAX_PACK_EPISODES) {
+      return parts.push({part: month, episodes: sorted})
+    }
+    // more than 2 episodes a day: consecutive blocks
+    for (let i = 0; i * MAX_PACK_EPISODES < sorted.length; i++) {
+      parts.push({part: month + '-' + (i + 1), episodes: sorted.slice(i * MAX_PACK_EPISODES, (i + 1) * MAX_PACK_EPISODES)})
+    }
+  }),
+
+  /**
+   * Episodes that belong to no season, story or series: one pack per year, or per season of the year when the year
+   * has episodes in several of them ("Podcast - 2025 - Été"). Same part ids as splitByDate.
+   */
+  splitByPeriod = (allEpisodes) => {
+    const parts = []
+    groupEpisodesBy(withFirstPartDates(allEpisodes), (e) => {
+      const d = dateParts(e)
+      return d === null ? 'undated' : String(d.year)
+    }).forEach(([year, yearEpisodes]) => {
+      if (year === 'undated') {
+        return parts.push({part: year, episodes: sortKeepingStories(yearEpisodes)})
+      }
+      const seasons = groupEpisodesBy(yearEpisodes, (e) => year + '-s' + dateParts(e).season)
+      if (seasons.length === 1 && yearEpisodes.length <= MAX_PACK_EPISODES) {
+        return parts.push({part: year, episodes: sortKeepingStories(yearEpisodes)})
+      }
+      seasons.forEach(([season, sEpisodes]) => {
+        if (sEpisodes.length <= MAX_PACK_EPISODES) {
+          return parts.push({part: season, episodes: sortKeepingStories(sEpisodes)})
+        }
+        pushMonths(parts, sEpisodes)
+      })
+    })
+    return parts
+  },
+
+  splitByDate = (allEpisodes) => {
+    if (allEpisodes.length <= MAX_PACK_EPISODES) {
+      return [{part: null, episodes: allEpisodes}]
+    }
+    const parts = []
+    groupEpisodesBy(withFirstPartDates(allEpisodes), (e) => {
       const d = dateParts(e)
       return d === null ? 'undated' : String(d.year)
     }).forEach(([year, yearEpisodes]) => {
@@ -507,19 +549,26 @@ const
         if (sEpisodes.length <= MAX_PACK_EPISODES) {
           return parts.push({part: season, episodes: sortKeepingStories(sEpisodes)})
         }
-        groupEpisodesBy(sEpisodes, monthPart).forEach(([month, mEpisodes]) => {
-          const sorted = sortKeepingStories(mEpisodes)
-          if (sorted.length <= MAX_PACK_EPISODES) {
-            return parts.push({part: month, episodes: sorted})
-          }
-          // more than 2 episodes a day: consecutive blocks
-          for (let i = 0; i * MAX_PACK_EPISODES < sorted.length; i++) {
-            parts.push({part: month + '-' + (i + 1), episodes: sorted.slice(i * MAX_PACK_EPISODES, (i + 1) * MAX_PACK_EPISODES)})
-          }
-        })
+        pushMonths(parts, sEpisodes)
       })
     })
     return parts
+  },
+
+  // "2025", "2025 - Été", "2025 - Juin 2025": the year first, for the packs of the remaining episodes
+  periodLabel = (part, labels = {}) => {
+    const s = /^(\d{4})-s(\d)$/.exec(part)
+    if (s !== null) {
+      return s[1] + ' - ' + (labels.yearSeasons || DEFAULT_YEAR_SEASONS)[parseInt(s[2], 10) - 1]
+    }
+    const m = /^(\d{4})-(\d{2})(b?)(?:-(\d+))?$/.exec(part)
+    if (m === null) {
+      return partLabel(part, labels)
+    }
+    const
+      month = (labels.months || DEFAULT_MONTHS)[parseInt(m[2], 10) - 1],
+      name = m[3] === 'b' ? (labels.endOf || 'Fin') + ' ' + month : month.charAt(0).toUpperCase() + month.substring(1)
+    return m[1] + ' - ' + name + (m[4] === undefined ? '' : ' (' + m[4] + ')')
   },
 
   DEFAULT_YEAR_SEASONS = ['Hiver', 'Printemps', 'Été', 'Automne'],
@@ -558,16 +607,19 @@ const
       return labels.extra || 'Bonus et hors-séries'
     }
     if (group.season === 'rest') {
-      return labels.rest || 'Autres épisodes'
+      return null // named by its period only: "Podcast - 2025 - Été"
     }
     return group.label || null
   },
+
+  // packs named by their period only (remaining episodes, whole feed): "Podcast - 2025 - Été"
+  yearFirst = (group) => group.season === 'rest' || group.season === null,
 
   seasonKey = (storeUrl, season, part = null) =>
     storeUrl + '#' + (season === null ? 'all' : season) + (part === null ? '' : '#' + part),
 
   seasonTitle = (storeTitle, group, labels = {}, part = null) =>
-    [storeTitle, groupName(group, labels), part === null ? null : partLabel(part, labels)]
+    [storeTitle, groupName(group, labels), part === null ? null : (yearFirst(group) ? periodLabel(part, labels) : partLabel(part, labels))]
       .filter((v) => v !== null && v !== '')
       .join(' - '),
 
@@ -595,7 +647,7 @@ const
     const
       name = String(storeTitle || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s{2,}/g, ' ').trim() || storeTitle,
       g = (group !== null && typeof group === 'object') ? group : {season: group, label: null}
-    return [name, groupName(g, labels), part === null ? null : spokenPart(part, labels)]
+    return [name, groupName(g, labels), part === null ? null : (yearFirst(g) ? periodLabel(part, labels).replace(/ - /g, ', ').toLowerCase() : spokenPart(part, labels))]
       .filter((v) => v !== null && v !== '')
       .join(', ')
   },
@@ -609,7 +661,7 @@ const
    * @returns plan items with status 'new' | 'update' | 'uptodate'
    */
   planSeasonPacks = (storeUrl, storeTitle, episodes, records = {}, localUuids = null, labels = {}) =>
-    groupBySeason(episodes, storeTitle).flatMap((group) => splitByDate(group.episodes).map(({part, episodes}) => {
+    groupBySeason(episodes, storeTitle).flatMap((group) => (group.season === 'rest' ? splitByPeriod(group.episodes) : splitByDate(group.episodes)).map(({part, episodes}) => {
       const
         key = seasonKey(storeUrl, group.season, part),
         record = records[key] || null,
@@ -706,6 +758,7 @@ export {
   seasonKey,
   seasonTitle,
   splitByDate,
+  splitByPeriod,
   partLabel,
   spokenEpisodeTitle,
   spokenStoryEpisode,
