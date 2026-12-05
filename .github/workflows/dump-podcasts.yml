@@ -1,0 +1,24 @@
+# Dev tool: downloads every podcast feed of the Telmi list (+ Apple kids chart) to study season grouping offline.
+name: Dump podcast feeds
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/podcast-season-packs]
+    paths:
+      - test/tools/dump-podcast-feeds.mjs
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: curl -sL -o rss-feed.json https://gist.githubusercontent.com/DantSu/75dfd354b587e7e353302834967e48bc/raw/rss-feed.json
+      - run: node test/tools/dump-podcast-feeds.mjs rss-feed.json feeds-dump.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: podcast-feeds-dump
+          path: feeds-dump.json
