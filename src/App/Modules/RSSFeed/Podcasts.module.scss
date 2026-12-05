@@ -228,3 +228,48 @@
     cursor: default;
   }
 }
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.tab, .tabSelected {
+  border: none;
+  border-radius: 16px;
+  padding: 8px 20px;
+  font: inherit;
+  font-size: 20px;
+  font-weight: bold;
+  cursor: pointer;
+  color: inherit;
+  background: $white15;
+
+  &:hover {
+    background: $black20;
+  }
+}
+
+.tabSelected, .tabSelected:hover {
+  color: $purple;
+  background: $orange;
+}
+
+// the discovery list takes the whole height of the page: its own list scrolls
+.sectionFill {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tabLink {
+  margin-top: 12px;
+  border: none;
+  background: none;
+  color: $orange;
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+}

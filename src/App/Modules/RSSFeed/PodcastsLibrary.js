@@ -10,12 +10,20 @@ import {seasonPackLabels} from '../Stores/Store/AudioList/SeasonPackLabels.js'
 
 const {ipcRenderer} = window.require('electron')
 
+// tab kept when coming back from the page of a podcast
+let lastTab = null
+
 function PodcastsLibrary({onOpen}) {
   const
     {getLocale} = useLocale(),
     localStories = useLocalStories(),
     [followed, setFollowed] = useState(null),
     [discover, setDiscover] = useState('telmi'),
+    [tab, setTabState] = useState(lastTab),
+    setTab = useCallback((t) => {
+      lastTab = t
+      setTabState(t)
+    }, [setTabState]),
     [top, setTop] = useState(null),
     [search, setSearch] = useState(''),
     [results, setResults] = useState(null),
@@ -65,9 +73,20 @@ function PodcastsLibrary({onOpen}) {
     onFollow = useCallback((p) => ipcRenderer.send('podcast-follow', {name: p.title, url: p.rssFeed}), []),
     discoverList = discover === 'apple' ? top : results
 
+  // first visit: my podcasts when there are some, otherwise discovery
+  const currentTab = tab !== null ? tab : (followed !== null && !followed.length ? 'discover' : 'mine')
+
   return <div className={styles.page}>
-    <section className={styles.section}>
-      <h2 className={styles.sectionTitle}>{getLocale('podcasts-mine')}</h2>
+    <div className={styles.tabs}>
+      <button className={currentTab === 'mine' ? styles.tabSelected : styles.tab} onClick={() => setTab('mine')}>
+        {getLocale('podcasts-mine')}{followed !== null && followed.length > 0 ? ' (' + followed.length + ')' : ''}
+      </button>
+      <button className={currentTab === 'discover' ? styles.tabSelected : styles.tab} onClick={() => setTab('discover')}>
+        {getLocale('podcasts-discover')}
+      </button>
+    </div>
+
+    {currentTab === 'mine' && <section className={styles.section}>
       {followed === null && <p className={styles.muted}>{getLocale('wifi-settings-loading')}</p>}
       {followed !== null && !followed.length && <p className={styles.muted}>{getLocale('podcasts-mine-empty')}</p>}
       <div className={styles.grid}>
@@ -79,11 +98,14 @@ function PodcastsLibrary({onOpen}) {
                                                    onClick={() => onOpen(p)}/>)
         }
       </div>
-    </section>
+      {
+        followed !== null && !followed.length &&
+        <button className={styles.tabLink} onClick={() => setTab('discover')}>{getLocale('podcasts-discover')} ›</button>
+      }
+    </section>}
 
-    <section className={[styles.section, styles.sectionGrow].join(' ')}>
+    {currentTab === 'discover' && <section className={[styles.section, styles.sectionFill].join(' ')}>
       <div className={styles.discoverHeader}>
-        <h2 className={styles.sectionTitle}>{getLocale('podcasts-discover')}</h2>
         <div className={styles.segmented}>
           {
             [['telmi', 'podcasts-source-telmi'], ['apple', 'podcasts-source-apple'], ['search', 'podcasts-source-search']].map(([k, label]) =>
@@ -118,7 +140,7 @@ function PodcastsLibrary({onOpen}) {
             }
           </div>
       }
-    </section>
+    </section>}
   </div>
 }
 
