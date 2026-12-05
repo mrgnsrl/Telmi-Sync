@@ -8,6 +8,9 @@ on:
     paths:
       - test/tools/dump-podcast-feeds.mjs
 
+permissions:
+  contents: write
+
 jobs:
   dump:
     runs-on: ubuntu-latest
@@ -18,7 +21,13 @@ jobs:
           node-version: 22
       - run: curl -sL -o rss-feed.json https://gist.githubusercontent.com/DantSu/75dfd354b587e7e353302834967e48bc/raw/rss-feed.json
       - run: node test/tools/dump-podcast-feeds.mjs rss-feed.json feeds-dump.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: podcast-feeds-dump
-          path: feeds-dump.json
+      # Stored on an orphan branch: artifacts are not reachable from every environment
+      - run: |
+          gzip -9 feeds-dump.json
+          git config user.name 'github-actions'
+          git config user.email 'github-actions@users.noreply.github.com'
+          git checkout --orphan analysis-data
+          git rm -rfq --cached .
+          git add -f feeds-dump.json.gz
+          git commit -qm 'Podcast feeds dump'
+          git push -f origin analysis-data
