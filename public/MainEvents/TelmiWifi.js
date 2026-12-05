@@ -427,9 +427,21 @@ function mainEventTelmiWifi(mainWindow) {
   // Parents' lock, power, deletion of stories / tracks on the console
   consoleAction('wifi-console-lock', (remote, locked) => setParameters(remote, {remoteLock: locked === true}))
   consoleAction('wifi-console-power', (remote, action) => power(remote, action))
+  // Deleting a story folder on the SD card can take several seconds (FAT, sync): long timeout, and one failure
+  // does not stop the others (it used to stop after the first slow folder, so only 1 or 2 stories went).
   consoleAction('wifi-console-delete', async (remote, paths) => {
+    let lastError = null
     for (const p of paths) {
-      await deleteItem(remote, p)
+      try {
+        await deleteItem({...remote, timeout: 120000}, p)
+      } catch (e) {
+        if (e.status !== 404) {
+          lastError = e
+        }
+      }
+    }
+    if (lastError !== null) {
+      throw lastError
     }
   })
 
