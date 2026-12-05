@@ -543,6 +543,18 @@ const fr = {
   'downloads-dismiss': 'Retirer',
   'unexpected-error': 'Erreur inattendue',
   'season-packs-to': 'à',
+  'library-location': 'Emplacement de la bibliothèque',
+  'library-default': 'Sur cet ordinateur',
+  'library-choose': 'Choisir un dossier…',
+  'library-back-default': 'Revenir sur cet ordinateur',
+  'library-help': 'Histoires, musique et fichiers temporaires des téléchargements y sont rangés. Un disque externe convient : s\'il est débranché, Telmi Sync utilise la bibliothèque de cet ordinateur jusqu\'à ce qu\'il revienne.',
+  'library-missing': 'Le dossier choisi ({0}) est introuvable (disque débranché ?) : la bibliothèque de cet ordinateur est utilisée en attendant.',
+  'library-move-title': 'Changer l\'emplacement de la bibliothèque',
+  'library-move-question': 'Nouvel emplacement : {0}. Déplacer aussi les histoires et la musique actuelles ? (sinon elles restent à l\'ancien emplacement)',
+  'library-move-content': 'Déplacer mes histoires',
+  'library-switch-only': 'Changer sans déplacer',
+  'moving-library': 'Déplacement de la bibliothèque',
+  'disk-full': 'Plus assez de place sur le disque (2 Go minimum) : libérez de la place ou déplacez la bibliothèque, puis relancez',
 }
 
 export default fr

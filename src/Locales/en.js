@@ -544,6 +544,18 @@ const en = {
   'downloads-dismiss': 'Remove',
   'unexpected-error': 'Unexpected error',
   'season-packs-to': 'to',
+  'library-location': 'Library location',
+  'library-default': 'On this computer',
+  'library-choose': 'Choose a folder…',
+  'library-back-default': 'Back to this computer',
+  'library-help': 'Stories, music and the temporary files of downloads are kept there. An external disk works: when it is unplugged, Telmi Sync uses the library of this computer until it comes back.',
+  'library-missing': 'The chosen folder ({0}) cannot be found (disk unplugged?): the library of this computer is used meanwhile.',
+  'library-move-title': 'Change the library location',
+  'library-move-question': 'New location: {0}. Also move the current stories and music? (otherwise they stay at the old place)',
+  'library-move-content': 'Move my stories',
+  'library-switch-only': 'Change without moving',
+  'moving-library': 'Moving the library',
+  'disk-full': 'Not enough space left on the disk (2 GB minimum): free some space or move the library, then retry',
 }
 
 export default en

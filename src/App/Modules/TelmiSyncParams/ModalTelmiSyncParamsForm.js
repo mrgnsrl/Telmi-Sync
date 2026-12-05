@@ -11,6 +11,7 @@ import {seasonPackLabels} from '../Stores/Store/AudioList/SeasonPackLabels.js'
 import ModalTitle from '../../Components/Modal/ModalTitle.js'
 import ModalContent from '../../Components/Modal/ModalContent.js'
 import Form from '../../Components/Form/Form.js'
+import LibraryLocation from './LibraryLocation.js'
 
 function ModalTelmiSyncParamsForm({onClose}) {
   const
@@ -74,6 +75,7 @@ function ModalTelmiSyncParamsForm({onClose}) {
                          id="downloads-in-background"
                          defaultValue={params.downloadsInBackground !== false}
                          ref={backgroundRef}/>
+            <LibraryLocation/>
           </ModalContent>
           <ButtonsContainer>
             <ButtonIconTextCheck text={getLocale('save')}

@@ -20,6 +20,7 @@ import mainEventPiperTTS from './MainEvents/PiperTTS.js'
 import mainEventAudio from './MainEvents/Audio.js'
 import mainEventFileManager from './MainEvents/FilesManager.js'
 import mainEventTableState from './MainEvents/TableState.js'
+import mainEventLibrary from './MainEvents/Library.js'
 
 // Network hiccups (box restarting, Wi-Fi lost, server closing the connection) must never show a crash dialog:
 // the request that failed is retried later. Any other unexpected error is still shown.
@@ -74,6 +75,7 @@ function createWindow() {
   mainEventPiperTTS(mainWindow)
   mainEventAudio(mainWindow)
   mainEventTableState(mainWindow)
+  mainEventLibrary(mainWindow)
   mainEventServer(mainWindow)
 
   return mainWindow

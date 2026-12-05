@@ -1,0 +1,49 @@
+@use "src/App/variables" as *;
+
+.container {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid $white15;
+}
+
+.title {
+  margin: 0 0 6px;
+}
+
+.path {
+  margin: 0 0 6px;
+  font-family: monospace;
+  word-break: break-all;
+}
+
+.warning {
+  margin: 0 0 6px;
+  color: $orange;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.button, .buttonSecondary {
+  border: none;
+  border-radius: 14px;
+  padding: 6px 14px;
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+  color: $purple;
+  background-color: $orange;
+}
+
+.buttonSecondary {
+  background-color: $white80;
+}
+
+.help {
+  margin: 8px 0 0;
+  font-size: 13px;
+  opacity: 0.75;
+}

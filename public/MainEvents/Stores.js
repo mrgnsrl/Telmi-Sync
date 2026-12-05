@@ -1,10 +1,10 @@
 import {ipcMain} from 'electron'
 import * as fs from 'fs'
-import {getStoresPath, initTmpPath} from './Helpers/AppPaths.js'
+import {getStoresPath, initTmpPath, getTmpPath} from './Helpers/AppPaths.js'
 import {requestJsonOrXml} from './Helpers/Request.js'
 import runProcess from './Processes/RunProcess.js'
 import * as path from 'path'
-import {rmFile} from './Helpers/Files.js'
+import {rmDirectory, rmFile} from './Helpers/Files.js'
 import {parseStoreResponse} from './Helpers/StoreData.js'
 import {buildSeasonAudioList, episodeId, makeRecord, planSeasonPacks, planToBuild} from './Helpers/PodcastSeasons.js'
 import {getStoriesPath} from './Helpers/AppPaths.js'
@@ -22,6 +22,27 @@ const AUTO_CHECK_INTERVAL = 3 * 3600000
 const MAX_ATTEMPTS = 3
 // downloads still to do, kept on disk: they start again when Telmi Sync is opened again
 const QUEUE_FILE = 'downloads-queue.json'
+// below this free space on the disk, downloads stop (an episode pack takes up to several hundred MB while built)
+const MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
+
+const
+  freeBytes = () => {
+    try {
+      const st = fs.statfsSync(getTmpPath())
+      return st.bavail * st.bsize
+    } catch (e) {
+      return Infinity
+    }
+  },
+  diskFull = () => freeBytes() < MIN_FREE_BYTES,
+  // left over by a build stopped abruptly (Telmi Sync closed, crash): removed at start
+  cleanBuilderTmp = () => {
+    try {
+      fs.readdirSync(getTmpPath()).filter((n) => n.startsWith('store-builder')).forEach((n) => rmDirectory(path.join(getTmpPath(), n)))
+    } catch (e) {
+      // nothing to clean
+    }
+  }
 const RETRY_DELAY = 5000
 
 const
@@ -273,6 +294,12 @@ function mainEventStores(mainWindow) {
       return ipcMain.emit('local-stories-get')
     }
 
+    if (diskFull()) {
+      // not enough space: everything waiting goes to the failed list ("Retry" once space is freed)
+      downloadFailed.push(...downloadQueue.splice(0).map((st) => ({...st, attempt: 1, error: 'disk-full'})))
+      notify('store-download-error', '', 'disk-full')
+      return runDownload()
+    }
     const story = downloadQueue.shift()
     let failure = null
     downloadCancelled = false
@@ -335,6 +362,12 @@ function mainEventStores(mainWindow) {
 
 
   const runBuild = (audioList, attempt) => {
+    if (diskFull()) {
+      buildFailed = {...audioList, error: 'disk-full'}
+      notify('store-build-error', audioList.title, 'disk-full')
+      notify('store-build-task', '', '', 0, 0)
+      return
+    }
     let failure = null
     buildCancelled = false
     buildCurrent = audioList
@@ -344,6 +377,7 @@ function mainEventStores(mainWindow) {
     const pathJson = path.join(initTmpPath('store'), 'store-builder.json')
 
     rmFile(pathJson)
+    fs.mkdirSync(path.dirname(pathJson), {recursive: true})
     fs.writeFileSync(pathJson, JSON.stringify(audioList))
 
     buildTaskRunning = runProcess(
@@ -465,11 +499,18 @@ function mainEventStores(mainWindow) {
       return onDone()
     }
 
+    if (diskFull()) {
+      const stopped = [...queue.splice(0).map((it) => ({storeUrl, storeInfo, planItem: {...it, attempt: 1}, options, title: it.title})),
+        ...seasonPending.splice(0).flatMap((j) => j.items.map((it) => ({storeUrl: j.storeUrl, storeInfo: j.storeInfo, planItem: {...it, attempt: 1}, options: j.options, title: it.title})))]
+      seasonFailed.push(...stopped.map((f) => ({...f, error: 'disk-full'})))
+      notify('season-packs-build-error', '', 'disk-full')
+      return runSeasonBuild(storeUrl, storeInfo, queue, options, auto, onDone)
+    }
     const
       planItem = queue.shift(),
       attempt = planItem.attempt || 1,
       audioList = buildSeasonAudioList(planItem, storeInfo, {...options, uuid: 'fffffd-' + Date.now().toString(16) + queue.length}),
-      pathJson = path.join(initTmpPath('store'), 'season-pack-builder.json')
+      pathJson = path.join(getTmpPath(), 'season-pack-builder-' + Date.now() + '.json')
     let failure = null
     seasonActive = {storeUrl, storeInfo, options, auto, queue, current: planItem}
 
@@ -477,6 +518,7 @@ function mainEventStores(mainWindow) {
     notify('season-packs-build-waiting', [...queue, ...seasonPending.flatMap((j) => j.items)].map((p) => ({title: p.title})))
 
     rmFile(pathJson)
+    fs.mkdirSync(path.dirname(pathJson), {recursive: true})
     fs.writeFileSync(pathJson, JSON.stringify(audioList))
 
     seasonTaskRunning = runProcess(
@@ -495,6 +537,7 @@ function mainEventStores(mainWindow) {
         failure = error
       },
       () => {
+        rmFile(pathJson)
         if (failure !== null) {
           if (!seasonCancelled && attempt < MAX_ATTEMPTS) {
             queue.push({...planItem, attempt: attempt + 1})
@@ -594,6 +637,7 @@ function mainEventStores(mainWindow) {
     })
     sendDownloads()
   }
+  cleanBuilderTmp()
   setTimeout(resumeQueues, 8000)
 
   setTimeout(() => autoUpdate(), 90000)

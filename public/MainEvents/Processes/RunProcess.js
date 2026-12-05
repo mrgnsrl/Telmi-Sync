@@ -1,7 +1,9 @@
 import {utilityProcess} from 'electron'
 import * as url from 'url'
 import * as path from 'path'
-import {getElectronAppPath} from '../Helpers/AppPaths.js'
+import * as fs from 'fs'
+import {getElectronAppPath, getTmpPath} from '../Helpers/AppPaths.js'
+import {rmDirectory} from '../Helpers/Files.js'
 
 const __dirname = url.fileURLToPath(new URL('.', import.meta.url))
 
@@ -42,8 +44,23 @@ function runProcess(mainWindow, jsFile, arrayParams, onSuccess, onProgress, onEr
     onError(data.toString())
   })
 
+  // Temporary folders named after the process (<name>-<pid>, e.g. store-builder-1234) are removed once it ends,
+  // also when it failed or was cancelled: downloaded episodes used to pile up there until the disk was full.
+  let pid = taskProcess.pid
+  taskProcess.once('spawn', () => {
+    pid = taskProcess.pid
+  })
   taskProcess.once('exit', (code) => {
     console.log('exit', code)
+    if (pid) {
+      try {
+        fs.readdirSync(getTmpPath())
+          .filter((name) => name.endsWith('-' + pid))
+          .forEach((name) => rmDirectory(path.join(getTmpPath(), name)))
+      } catch (e) {
+        // nothing to clean
+      }
+    }
     onFinished()
   })
 

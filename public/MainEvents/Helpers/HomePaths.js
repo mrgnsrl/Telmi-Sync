@@ -1,40 +1,85 @@
 import * as path from 'path'
+import * as fs from 'fs'
 import {createPathDirectories, rmDirectory} from './Files.js'
 import {getShortPath} from './Paths.js'
+
+// The library (stories, music, and the temporary files of the builds) can live elsewhere, e.g. on an external disk:
+// ~/.telmi/library.json = {"path": "/Volumes/Disque/Telmi"}. Read again when it changes (main and utility
+// processes see the same place). If that folder is not there (disk unplugged), the default library is used.
+const LIBRARY_FILE = 'library.json'
 
 function homePaths(homeLongPath) {
   const
     homePath = getShortPath(homeLongPath),
-    TMP_PATH = path.join(homePath, '.telmi', 'tmp'),
+    DEFAULT_ROOT = path.join(homePath, '.telmi'),
     STORES_PATH = path.join(homePath, '.telmi', 'stores'),
-    STORIES_PATH = path.join(homePath, '.telmi', 'stories'),
-    MUSIC_PATH = path.join(homePath, '.telmi', 'music'),
     BIN_PATH = path.join(homePath, '.telmi', 'bin'),
-    PARAMETERS_PATH = path.join(homePath, '.telmi', 'parameters')
+    PARAMETERS_PATH = path.join(homePath, '.telmi', 'parameters'),
+    libraryFile = path.join(DEFAULT_ROOT, LIBRARY_FILE)
+
+  let cache = {mtime: -1, configured: null}
+  const
+    configuredRoot = () => {
+      try {
+        const mtime = fs.statSync(libraryFile).mtimeMs
+        if (mtime !== cache.mtime) {
+          const p = JSON.parse(fs.readFileSync(libraryFile).toString('utf8')).path
+          cache = {mtime, configured: typeof p === 'string' && p !== '' ? p : null}
+        }
+      } catch (e) {
+        cache = {mtime: -1, configured: null}
+      }
+      return cache.configured
+    },
+    libraryRoot = () => {
+      const configured = configuredRoot()
+      return configured !== null && fs.existsSync(configured) ? configured : DEFAULT_ROOT
+    },
+    TMP = () => path.join(libraryRoot(), 'tmp'),
+    STORIES = () => path.join(libraryRoot(), 'stories'),
+    MUSIC = () => path.join(libraryRoot(), 'music')
 
   return {
+    // {current, default, configured, missing}: where the library is, and whether the chosen folder is missing
+    getLibraryLocation: () => {
+      const configured = configuredRoot()
+      return {current: libraryRoot(), default: DEFAULT_ROOT, configured, missing: configured !== null && !fs.existsSync(configured)}
+    },
+
+    setLibraryLocation: (root) => {
+      fs.mkdirSync(DEFAULT_ROOT, {recursive: true})
+      if (root === null || root === DEFAULT_ROOT) {
+        fs.rmSync(libraryFile, {force: true})
+      } else {
+        fs.writeFileSync(libraryFile, JSON.stringify({path: root}))
+      }
+      cache = {mtime: -1, configured: null}
+      createPathDirectories(STORIES())
+      createPathDirectories(MUSIC())
+    },
+
     initAppPaths: () => {
-      createPathDirectories(STORIES_PATH)
-      createPathDirectories(MUSIC_PATH)
+      createPathDirectories(STORIES())
+      createPathDirectories(MUSIC())
     },
 
     initTmpPath: (dirName) => {
-      const dirPath = path.join(TMP_PATH, dirName)
+      const dirPath = path.join(TMP(), dirName)
       rmDirectory(dirPath)
       createPathDirectories(dirPath)
       return dirPath
     },
 
     getTmpPath: (dirName) => {
-      return dirName === undefined ? TMP_PATH : path.join(TMP_PATH, dirName)
+      return dirName === undefined ? TMP() : path.join(TMP(), dirName)
     },
 
     getStoriesPath: (dirStory) => {
-      return dirStory === undefined ? STORIES_PATH : path.join(STORIES_PATH, dirStory)
+      return dirStory === undefined ? STORIES() : path.join(STORIES(), dirStory)
     },
 
     getMusicPath: (fileAudio) => {
-      return fileAudio === undefined ? MUSIC_PATH : path.join(MUSIC_PATH, fileAudio)
+      return fileAudio === undefined ? MUSIC() : path.join(MUSIC(), fileAudio)
     },
 
     getBinPath: (filePath) => {
