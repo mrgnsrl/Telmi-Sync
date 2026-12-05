@@ -3,7 +3,7 @@ name: Check
 
 on:
   push:
-    branches: [feature/podcast-season-packs]
+    branches: [feature/podcast-season-packs, 'dev/**']
   workflow_dispatch:
 
 jobs:
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test test/PodcastSeasons.test.mjs test/TelmiRemote.test.mjs test/TelmiOSWifiConfig.test.mjs test/PodcastSources.test.mjs
+      - run: node --test test/PodcastSeasons.test.mjs test/TelmiRemote.test.mjs test/TelmiOSWifiConfig.test.mjs test/PodcastSources.test.mjs test/SchoolHolidays.test.mjs
       - run: yarn install --frozen-lockfile --ignore-scripts || yarn install --ignore-scripts
       - name: Build the UI (errors fail, warnings are listed)
         run: CI=false npx react-scripts build

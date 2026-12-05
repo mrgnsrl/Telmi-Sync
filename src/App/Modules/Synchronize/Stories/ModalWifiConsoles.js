@@ -15,6 +15,8 @@ import ModalWifiConsoleForm from './ModalWifiConsoleForm.js'
 import ModalWifiConsoleParams from './ModalWifiConsoleParams.js'
 import ModalWifiConsoleLogs from './ModalWifiConsoleLogs.js'
 import ModalWifiConsoleContent from './ModalWifiConsoleContent.js'
+import ModalWifiConsolePair from './ModalWifiConsolePair.js'
+import ModalWifiConsoleStats from './ModalWifiConsoleStats.js'
 import ModalDialogConfirm from '../../../Components/Modal/Templates/ModalDialogs/ModalDialogConfirm.js'
 
 import styles from './WifiConsoles.module.scss'
@@ -178,6 +180,22 @@ function ModalWifiConsoles({selectedStories = [], setSelectedStories = noop, onC
       [addModal, rmModal]
     ),
 
+    onPair = useCallback(
+      (c) => addModal((key) => {
+        const modal = <ModalWifiConsolePair key={key} console={c} onClose={() => rmModal(modal)}/>
+        return modal
+      }),
+      [addModal, rmModal]
+    ),
+
+    onStats = useCallback(
+      (c) => addModal((key) => {
+        const modal = <ModalWifiConsoleStats key={key} console={c} onClose={() => rmModal(modal)}/>
+        return modal
+      }),
+      [addModal, rmModal]
+    ),
+
     onSettings = useCallback(
       (c) => addModal((key) => {
         const modal = <ModalWifiConsoleParams key={key}
@@ -215,8 +233,16 @@ function ModalWifiConsoles({selectedStories = [], setSelectedStories = noop, onC
             </div>
             {!c.online && <p className={styles.error}>{getLocale(c.error)}</p>}
             {
+              !c.online && c.error === 'wifi-bad-code' &&
+              <div className={styles.actions}>
+                <ButtonIconTextCheck text={getLocale('wifi-pair')} onClick={() => onPair(c)}/>
+              </div>
+            }
+            {c.online && c.updateRolledBack && <p className={styles.warn}>{getLocale('wifi-telmios-rolled-back')}</p>}
+            {
               c.online && <p className={styles.summary}>
                 {c.locked && <span className={styles.locked}>🔒 {getLocale('wifi-locked')} · </span>}
+                {c.paired && <span className={styles.ok}>{getLocale('wifi-paired')} · </span>}
                 {c.battery >= 0 && getLocale('wifi-battery', c.battery) + ' · '}
                 {c.freeSpace !== null && getLocale('wifi-free-space', toGigabytes(c.freeSpace), toGigabytes(c.totalSpace)) + ' · '}
                 {getLocale('wifi-telmios-version', c.version || '?')}
@@ -249,6 +275,17 @@ function ModalWifiConsoles({selectedStories = [], setSelectedStories = noop, onC
                 <div className={styles.actions}>
                   <ButtonIconTextCheck text={getLocale('wifi-settings')}
                                        onClick={() => onSettings(c)}/>
+                  {
+                    c.pairingSupported && <>
+                      <ButtonIconTextCheck text={getLocale('wifi-stats')}
+                                           onClick={() => onStats(c)}/>
+                      {
+                        !c.paired && <ButtonIconTextCheck text={getLocale('wifi-pair')}
+                                                          title={getLocale('wifi-pair-why')}
+                                                          onClick={() => onPair(c)}/>
+                      }
+                    </>
+                  }
                   <ButtonIconTextCheck text={getLocale(c.autoSync ? 'wifi-autosync-on' : 'wifi-autosync-off')}
                                        title={getLocale('wifi-autosync-help')}
                                        onClick={() => ipcRenderer.send('wifi-console-autosync', c.host, !c.autoSync)}/>

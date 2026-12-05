@@ -21,6 +21,15 @@ const
     const v = Number.isInteger(m) ? m : 0
     return String(Math.floor(v / 60)).padStart(2, '0') + ':' + String(v % 60).padStart(2, '0')
   },
+  // Weekend / holiday times: empty = same as a school day (-1)
+  minutesToTimeOrEmpty = (m) => Number.isInteger(m) && m >= 0 ? minutesToTime(m) : '',
+  timeToMinutesOrSame = (t) => String(t || '').trim() === '' ? -1 : timeToMinutes(t),
+  limitOptions = (getLocale, withSame) => [
+    ...(withSame ? [{value: '-1', text: getLocale('schedule-same-as-school')}] : []),
+    {value: '0', text: getLocale('daily-limit-none')},
+    ...[15, 30, 45, 60, 90, 120, 180].map((m) => ({value: String(m), text: getLocale('minutes-n', m)}))
+  ],
+  limitValue = (v, withSame) => String(Number.isInteger(v) && v >= (withSame ? -1 : 0) ? v : (withSame ? -1 : 0)),
   timeToMinutes = (t) => {
     const match = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim())
     if (match === null) {
@@ -76,7 +85,30 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
     wifiSsidRef = useRef(),
     wifiPasswordRef = useRef(),
     remoteNameRef = useRef(),
-    remoteTokenRef = useRef()
+    remoteTokenRef = useRef(),
+    // schedules by kind of day, daily limit, Wi-Fi on demand, night light
+    limitRef = useRef(),
+    limitWeekendRef = useRef(),
+    limitHolidayRef = useRef(),
+    quietStartWeekendRef = useRef(),
+    quietEndWeekendRef = useRef(),
+    quietStartHolidayRef = useRef(),
+    quietEndHolidayRef = useRef(),
+    lockStartWeekendRef = useRef(),
+    lockEndWeekendRef = useRef(),
+    lockStartHolidayRef = useRef(),
+    lockEndHolidayRef = useRef(),
+    zoneRef = useRef(),
+    wifiModeRef = useRef(),
+    wifiStartRef = useRef(),
+    wifiEndRef = useRef(),
+    nightLightRef = useRef(),
+    timeField = (labelKey, id, value, ref) => <InputText label={getLocale(labelKey)}
+                                                         key={id}
+                                                         id={id}
+                                                         type="time"
+                                                         defaultValue={value}
+                                                         ref={ref}/>
   return <ModalLayoutPadded isClosable={true}
                             onClose={onClose}>
     <ModalTitle>{getLocale('telmios-parameters')} :</ModalTitle>
@@ -228,6 +260,52 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
                        type="time"
                        defaultValue={minutesToTime(parameters.lockHoursEnd)}
                        ref={lockEndRef}/>
+            <h3 className={styles.sectionTitle}>{getLocale('schedules-section')}</h3>
+            <p className={styles.sectionHelp}>{getLocale('schedules-section-help')}</p>
+            <InputSelect label={getLocale('daily-limit')}
+                         key="daily-limit"
+                         id="daily-limit"
+                         defaultValue={limitValue(parameters.dailyLimitMinutes, false)}
+                         options={limitOptions(getLocale, false)}
+                         ref={limitRef}/>
+            <InputSelect label={getLocale('daily-limit-weekend')}
+                         key="daily-limit-weekend"
+                         id="daily-limit-weekend"
+                         defaultValue={limitValue(parameters.dailyLimitMinutesWeekend, true)}
+                         options={limitOptions(getLocale, true)}
+                         ref={limitWeekendRef}/>
+            <InputSelect label={getLocale('daily-limit-holiday')}
+                         key="daily-limit-holiday"
+                         id="daily-limit-holiday"
+                         defaultValue={limitValue(parameters.dailyLimitMinutesHoliday, true)}
+                         options={limitOptions(getLocale, true)}
+                         ref={limitHolidayRef}/>
+            {timeField('lock-hours-start-weekend', 'lock-hours-start-weekend', minutesToTimeOrEmpty(parameters.lockHoursStartWeekend), lockStartWeekendRef)}
+            {timeField('lock-hours-end-weekend', 'lock-hours-end-weekend', minutesToTimeOrEmpty(parameters.lockHoursEndWeekend), lockEndWeekendRef)}
+            {timeField('lock-hours-start-holiday', 'lock-hours-start-holiday', minutesToTimeOrEmpty(parameters.lockHoursStartHoliday), lockStartHolidayRef)}
+            {timeField('lock-hours-end-holiday', 'lock-hours-end-holiday', minutesToTimeOrEmpty(parameters.lockHoursEndHoliday), lockEndHolidayRef)}
+            {timeField('quiet-hours-start-weekend', 'quiet-hours-start-weekend', minutesToTimeOrEmpty(parameters.quietHoursStartWeekend), quietStartWeekendRef)}
+            {timeField('quiet-hours-end-weekend', 'quiet-hours-end-weekend', minutesToTimeOrEmpty(parameters.quietHoursEndWeekend), quietEndWeekendRef)}
+            {timeField('quiet-hours-start-holiday', 'quiet-hours-start-holiday', minutesToTimeOrEmpty(parameters.quietHoursStartHoliday), quietStartHolidayRef)}
+            {timeField('quiet-hours-end-holiday', 'quiet-hours-end-holiday', minutesToTimeOrEmpty(parameters.quietHoursEndHoliday), quietEndHolidayRef)}
+            <InputSelect label={getLocale('holidays-zone')}
+                         key="holidays-zone"
+                         id="holidays-zone"
+                         defaultValue={parameters.holidaysZone || ''}
+                         options={[
+                           {value: '', text: getLocale('holidays-zone-none')},
+                           {value: 'Zone A', text: 'Zone A'},
+                           {value: 'Zone B', text: 'Zone B'},
+                           {value: 'Zone C', text: 'Zone C'},
+                           {value: 'Corse', text: 'Corse'}
+                         ]}
+                         ref={zoneRef}/>
+            <InputSelect label={getLocale('night-light-duration')}
+                         key="night-light-duration"
+                         id="night-light-duration"
+                         defaultValue={String(parameters.nightLightMinutes || 30)}
+                         options={[15, 30, 45, 60, 90, 120].map((m) => ({value: String(m), text: getLocale('minutes-n', m)}))}
+                         ref={nightLightRef}/>
             <InputCheckbox label={getLocale('debug-logs')}
                            key="debug-logs"
                            id="debug-logs"
@@ -243,6 +321,19 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
                     <pre className={styles.status}>{wifiStatus || getLocale('wifi-status-none')}</pre>
                   </>
                 }
+                <InputSelect label={getLocale('wifi-mode')}
+                             key="wifi-mode"
+                             id="wifi-mode"
+                             defaultValue={String(parameters.wifiMode || 0)}
+                             options={[
+                               {value: '0', text: getLocale('wifi-mode-always')},
+                               {value: '1', text: getLocale('wifi-mode-charging')},
+                               {value: '2', text: getLocale('wifi-mode-hours')}
+                             ]}
+                             ref={wifiModeRef}/>
+                {timeField('wifi-hours-start', 'wifi-hours-start', minutesToTime(parameters.wifiHoursStart), wifiStartRef)}
+                {timeField('wifi-hours-end', 'wifi-hours-end', minutesToTime(parameters.wifiHoursEnd), wifiEndRef)}
+                <p className={styles.sectionHelp}>{getLocale('wifi-quick-menu-help')}</p>
                 <InputText label={getLocale('wifi-ssid')}
                            key="wifi-ssid"
                            id="wifi-ssid"
@@ -312,7 +403,23 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
                                        speakerRef,
                                        remoteLockRef,
                                        lockStartRef,
-                                       lockEndRef
+                                       lockEndRef,
+                                       limitRef,
+                                       limitWeekendRef,
+                                       limitHolidayRef,
+                                       lockStartWeekendRef,
+                                       lockEndWeekendRef,
+                                       lockStartHolidayRef,
+                                       lockEndHolidayRef,
+                                       quietStartWeekendRef,
+                                       quietEndWeekendRef,
+                                       quietStartHolidayRef,
+                                       quietEndHolidayRef,
+                                       zoneRef,
+                                       nightLightRef,
+                                       wifiModeRef,
+                                       wifiStartRef,
+                                       wifiEndRef
                                      ],
                                      (values) => {
                                        const wifiError = checkWifi(values[17], values[18], values[20])
@@ -350,7 +457,23 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
                                          speakerProfile: parseInt(values[21], 10) || 0,
                                          remoteLock: values[22] === true,
                                          lockHoursStart: timeToMinutes(values[23]),
-                                         lockHoursEnd: timeToMinutes(values[24])
+                                         lockHoursEnd: timeToMinutes(values[24]),
+                                         dailyLimitMinutes: parseInt(values[25], 10) || 0,
+                                         dailyLimitMinutesWeekend: parseInt(values[26], 10),
+                                         dailyLimitMinutesHoliday: parseInt(values[27], 10),
+                                         lockHoursStartWeekend: timeToMinutesOrSame(values[28]),
+                                         lockHoursEndWeekend: timeToMinutesOrSame(values[29]),
+                                         lockHoursStartHoliday: timeToMinutesOrSame(values[30]),
+                                         lockHoursEndHoliday: timeToMinutesOrSame(values[31]),
+                                         quietHoursStartWeekend: timeToMinutesOrSame(values[32]),
+                                         quietHoursEndWeekend: timeToMinutesOrSame(values[33]),
+                                         quietHoursStartHoliday: timeToMinutesOrSame(values[34]),
+                                         quietHoursEndHoliday: timeToMinutesOrSame(values[35]),
+                                         holidaysZone: String(values[36] || ''),
+                                         nightLightMinutes: parseInt(values[37], 10) || 30,
+                                         wifiMode: parseInt(values[38], 10) || 0,
+                                         wifiHoursStart: timeToMinutes(values[39]),
+                                         wifiHoursEnd: timeToMinutes(values[40])
                                        })
                                        onClose()
                                      }

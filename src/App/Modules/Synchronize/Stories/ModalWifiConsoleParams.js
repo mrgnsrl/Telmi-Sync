@@ -34,7 +34,24 @@ const DEFAULT_PARAMETERS = {
   speakerProfile: 1,
   remoteLock: false,
   lockHoursStart: 0,
-  lockHoursEnd: 0
+  lockHoursEnd: 0,
+  // -1 = same as a school day
+  quietHoursStartWeekend: -1,
+  quietHoursEndWeekend: -1,
+  quietHoursStartHoliday: -1,
+  quietHoursEndHoliday: -1,
+  lockHoursStartWeekend: -1,
+  lockHoursEndWeekend: -1,
+  lockHoursStartHoliday: -1,
+  lockHoursEndHoliday: -1,
+  dailyLimitMinutes: 0,
+  dailyLimitMinutesWeekend: -1,
+  dailyLimitMinutesHoliday: -1,
+  holidaysZone: '',
+  wifiMode: 0,
+  wifiHoursStart: 0,
+  wifiHoursEnd: 0,
+  nightLightMinutes: 30
 }
 
 // Settings of a console reached over Wi-Fi: reads them, then reuses the SD card settings form.

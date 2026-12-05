@@ -2,6 +2,10 @@ import * as path from 'path'
 import * as fs from 'fs'
 import {getStoresPath} from './AppPaths.js'
 import {buildWifiConf, generateToken, isValidPassword, isValidSsid, isValidToken, parseWifiConf} from './TelmiOSWifiConfig.js'
+import {getClientId, newPairingKey} from './TelmiClient.js'
+import {makeCredential} from './TelmiRemote.js'
+import {copyVoicesToSd} from './ConsoleVoices.js'
+import {getHolidays} from './SchoolHolidays.js'
 
 const
   WIFI_KEYS = ['wifiSsid', 'wifiPassword', 'remoteToken', 'remoteName', 'debugLogs'],
@@ -74,18 +78,37 @@ const
     fs.writeFileSync(path.join(saves, '.remoteName'), name + '\n')
     p.remoteToken = token
 
-    rememberPendingConsole(name, token, null)
+    // pairing through the SD card: this Telmi Sync's key goes in Saves/.remoteKeys, nothing to type
+    let credential = null
+    try {
+      const
+        keysFile = path.join(saves, '.remoteKeys'),
+        keys = fs.existsSync(keysFile) ? JSON.parse(fs.readFileSync(keysFile).toString('utf8')) : {},
+        clientId = getClientId(),
+        key = /^[0-9a-f]{64}$/.test(keys[clientId] || '') ? keys[clientId] : newPairingKey()
+      fs.writeFileSync(keysFile, JSON.stringify({...keys, [clientId]: key}))
+      credential = makeCredential(clientId, key)
+    } catch (e) {
+      credential = null // the 6-digit code still works
+    }
+
+    rememberPendingConsole(name, token, null, credential)
   },
 
   // Console set up from its SD card: its code (and last known IP) let a Wi-Fi scan add it automatically.
-  rememberPendingConsole = (name, token, ip) => {
+  rememberPendingConsole = (name, token, ip, credential = null) => {
     try {
       const
         file = getStoresPath('wifi-pending.json'),
         pending = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file).toString('utf8')).pending || [] : [],
         previous = pending.find((x) => x.name === name)
       fs.writeFileSync(file, JSON.stringify({
-        pending: [...pending.filter((x) => x.name !== name), {name, token, ip: ip || (previous && previous.token === token ? previous.ip : null)}]
+        pending: [...pending.filter((x) => x.name !== name), {
+          name,
+          token,
+          ip: ip || (previous && previous.token === token ? previous.ip : null),
+          credential: credential || (previous && previous.token === token ? previous.credential || null : null)
+        }]
       }))
     } catch (e) {
       // the console can still be added by hand with its code
@@ -107,6 +130,19 @@ const
       }
     }
     saveTelmiOSWifi(telmiDevice)
+    // spoken messages and school holidays of the chosen zone
+    copyVoicesToSd(telmiDevice.drive)
+    const zone = telmiDevice.telmiOS.parameters.holidaysZone
+    if (typeof zone === 'string') {
+      const holidaysFile = path.join(telmiDevice.drive, 'Saves', '.holidays')
+      if (zone === '') {
+        fs.rmSync(holidaysFile, {force: true})
+      } else {
+        getHolidays(zone)
+          .then((ranges) => ranges !== null && fs.writeFileSync(holidaysFile, JSON.stringify(ranges)))
+          .catch(() => {})
+      }
+    }
     if(telmiDevice.telmiOS.parameters.bootSplashscreen !== '') {
       fs.writeFileSync(getPathTelmiOsFlashLogo(telmiDevice.drive), telmiDevice.telmiOS.parameters.bootSplashscreen)
     }

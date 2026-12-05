@@ -128,3 +128,58 @@ test('missingMusic matches tracks on their file name', async () => {
   const local = [{id: 'A_B_01_C'}, {id: 'A_B_02_D'}]
   assert.deepEqual(missingMusic(local, ['A_B_01_C.mp3', 'A_B_01_C.png', 'A_B_02_D.png']).map((m) => m.id), ['A_B_02_D'])
 })
+
+// Same rules as telmiRemote.c: pairing, signed requests with single-use nonces, body checksums.
+test('pairing then signed requests and checked uploads', async () => {
+  const {createHmac, createHash, randomBytes} = await import('crypto')
+  const {pairStart, pairFinish, uploadFile, getParameters, setHolidays} = await import('../public/MainEvents/Helpers/TelmiRemote.js')
+  const hmac = (k, m) => createHmac('sha256', k).update(m).digest('hex')
+  const sha = (b) => createHash('sha256').update(b).digest('hex')
+  const issued = new Set(), keys = {}, files = new Map()
+  let pairing = null, holidays = null
+  const nonce = () => { const n = randomBytes(16).toString('hex'); issued.add(n); return n }
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x'), chunks = []
+    const send = (code, obj) => { res.writeHead(code, {'Content-Type': 'application/json', 'X-Telmi-Nonce': nonce()}); res.end(JSON.stringify(obj)) }
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => {
+      const body = Buffer.concat(chunks), h = req.headers
+      if (url.pathname === '/api/info') return send(200, {telmiRemote: 3, nonce: nonce()})
+      if (url.pathname === '/api/pair/start') { pairing = {code: '042917', nonce: 'abcd'}; return send(200, {pairNonce: 'abcd'}) }
+      if (url.pathname === '/api/pair/finish') {
+        const client = url.searchParams.get('client')
+        if (h['x-telmi-proof'] !== hmac(pairing.code, 'pair|abcd|' + client)) return send(401, {error: 'bad code'})
+        keys[client] = Buffer.from(hmac(pairing.code, 'key|abcd|' + client), 'hex')
+        return send(200, {id: 'c0ffee'})
+      }
+      const key = keys[h['x-telmi-client']], qs = req.url.includes('?') ? req.url.split('?')[1] : ''
+      const bodySha = h['x-telmi-sha256'] || sha(Buffer.alloc(0))
+      if (!key || !issued.delete(h['x-telmi-nonce']) ||
+        h['x-telmi-signature'] !== hmac(key, [req.method, url.pathname, qs, h['x-telmi-nonce'], bodySha].join('\n'))) {
+        return send(401, {error: 'bad signature'})
+      }
+      if (body.length && sha(body) !== bodySha) return send(422, {error: 'checksum mismatch'})
+      if (url.pathname === '/api/parameters') return send(200, {audioVolumeMax: 0.5})
+      if (url.pathname === '/api/holidays') { holidays = JSON.parse(body); return send(200, {ok: true}) }
+      if (url.pathname === '/api/upload') { files.set(url.searchParams.get('path'), body); return send(200, {ok: true}) }
+      send(404, {error: 'nf'})
+    })
+  })
+  const port = await listen(server), remote = {hostname: '127.0.0.1', port}
+  const {pairNonce} = await pairStart(remote)
+  await assert.rejects(pairFinish(remote, 'ts-test', '111111', pairNonce), (e) => e.status === 401)
+  const {credential, consoleId} = await pairFinish(remote, 'ts-test', '042 917', pairNonce)
+  assert.equal(consoleId, 'c0ffee')
+  const signed = {...remote, token: credential}
+  assert.deepEqual(await getParameters(signed), {audioVolumeMax: 0.5})
+  assert.deepEqual(await getParameters(signed), {audioVolumeMax: 0.5}) // chained nonce
+  await setHolidays(signed, [['2026-12-19', '2027-01-03']])
+  assert.deepEqual(holidays, [['2026-12-19', '2027-01-03']])
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'up-')), 'a.mp3')
+  fs.writeFileSync(file, Buffer.alloc(70000, 7))
+  await uploadFile(signed, 'Stories/X/a.mp3', file)
+  assert.equal(files.get('Stories/X/a.mp3').length, 70000)
+  issued.clear() // console restarted: the stored nonce is unknown, a fresh one is fetched
+  assert.deepEqual(await getParameters(signed), {audioVolumeMax: 0.5})
+  close(server)
+})

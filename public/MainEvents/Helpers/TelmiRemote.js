@@ -1,9 +1,14 @@
 import * as http from 'http'
 import * as fs from 'fs'
 import * as path from 'path'
+import * as crypto from 'crypto'
 
 // Client for the telmiRemote server embedded in Telmi OS (fork mrgnsrl/Telmi-story-teller, WIFI_REMOTE.md).
-// Every request except /api/info carries the 6-digit access code of the console in X-Telmi-Token.
+// Every request except /api/info is authenticated, either:
+//  - signed (paired console): remote.token = 'k1:<client id>:<key hex>', HMAC-SHA-256 over the method, path, query,
+//    a single-use nonce given by the console and the SHA-256 of the body;
+//  - or with the 6-digit access code of the console in X-Telmi-Token (consoles not paired / older Telmi OS).
+// Bodies always carry their SHA-256 (X-Telmi-Sha256): the console checks a file before it replaces anything.
 
 const
   DEFAULT_PORT = 8080,
@@ -15,8 +20,29 @@ const
     'quietHoursStart', 'quietHoursEnd', 'quietHoursVolumeMax',
     'storyDisplayTiles', 'storyDisableNightMode', 'storyDisableTimeline', 'musicDisableRepeatModes', 'debugLogs',
     'wifiSsid', 'wifiPassword', 'remoteName', 'remoteToken', 'bootSplashscreen',
-    'speakerProfile', 'remoteLock', 'lockHoursStart', 'lockHoursEnd'
+    'speakerProfile', 'remoteLock', 'lockHoursStart', 'lockHoursEnd',
+    'quietHoursStartWeekend', 'quietHoursEndWeekend', 'quietHoursStartHoliday', 'quietHoursEndHoliday',
+    'lockHoursStartWeekend', 'lockHoursEndWeekend', 'lockHoursStartHoliday', 'lockHoursEndHoliday',
+    'dailyLimitMinutes', 'dailyLimitMinutesWeekend', 'dailyLimitMinutesHoliday',
+    'wifiMode', 'wifiHoursStart', 'wifiHoursEnd', 'nightLightMinutes'
   ],
+  EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+  CREDENTIAL_PREFIX = 'k1:',
+
+  makeCredential = (clientId, keyHex) => CREDENTIAL_PREFIX + clientId + ':' + keyHex,
+  parseCredential = (token) => {
+    const match = /^k1:([a-z0-9-]{4,32}):([0-9a-f]{64})$/.exec(String(token || ''))
+    return match === null ? null : {client: match[1], key: Buffer.from(match[2], 'hex')}
+  },
+  hmacHex = (key, message) => crypto.createHmac('sha256', key).update(message).digest('hex'),
+  sha256Hex = (data) => crypto.createHash('sha256').update(data).digest('hex'),
+  sha256File = (file) => new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256')
+    fs.createReadStream(file).on('error', reject).on('data', (c) => hash.update(c)).on('end', () => resolve(hash.digest('hex')))
+  }),
+
+  // Last nonce given by each console (every answer carries a fresh one): host:port -> nonce
+  nonces = new Map(),
 
   parseHost = (input) => {
     const
@@ -30,19 +56,37 @@ const
 
   hostKey = (parsed) => parsed.hostname + (parsed.port === DEFAULT_PORT ? '' : ':' + parsed.port),
 
-  request = (remote, method, apiPath, query, body, bodyLength) => new Promise((resolve, reject) => {
-    const
-      qs = query ? '?' + Object.entries(query).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&') : '',
-      headers = remote.token ? {'X-Telmi-Token': remote.token} : {}
+  nonceKey = (remote) => remote.hostname + ':' + remote.port,
 
+  rawRequest = (remote, method, apiPath, query, body, bodyLength, bodySha, extraHeaders = {}) => new Promise((resolve, reject) => {
+    const
+      qs = query ? Object.entries(query).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&') : '',
+      credential = parseCredential(remote.token),
+      headers = {...extraHeaders}
+
+    if (credential !== null) {
+      const nonce = remote.nonce || ''
+      nonces.delete(nonceKey(remote))
+      headers['X-Telmi-Client'] = credential.client
+      headers['X-Telmi-Nonce'] = nonce
+      headers['X-Telmi-Signature'] = hmacHex(credential.key, [method, apiPath, qs, nonce, bodySha || EMPTY_SHA256].join('\n'))
+    } else if (remote.token) {
+      headers['X-Telmi-Token'] = remote.token
+    }
     if (body !== undefined) {
       headers['Content-Length'] = bodyLength
       headers['Content-Type'] = 'application/octet-stream'
+      if (bodySha) {
+        headers['X-Telmi-Sha256'] = bodySha
+      }
     }
 
     const req = http.request(
-      {hostname: remote.hostname, port: remote.port, method, path: apiPath + qs, headers, timeout: remote.timeout || 30000},
+      {hostname: remote.hostname, port: remote.port, method, path: apiPath + (qs ? '?' + qs : ''), headers, timeout: remote.timeout || 30000},
       (res) => {
+        if (typeof res.headers['x-telmi-nonce'] === 'string') {
+          nonces.set(nonceKey(remote), res.headers['x-telmi-nonce'])
+        }
         const chunks = []
         res.on('data', (c) => chunks.push(c))
         res.on('end', () => {
@@ -73,6 +117,32 @@ const
     }
   }),
 
+  /**
+   * One API request. body: undefined, a Buffer or () => ReadStream (a function, so that a signed request can be
+   * sent again with a fresh nonce). bodySha: SHA-256 of the body (computed for Buffers).
+   */
+  request = async (remote, method, apiPath, query, body, bodyLength, bodySha) => {
+    const sha = Buffer.isBuffer(body) ? sha256Hex(body) : bodySha
+    const send = (r) => rawRequest(r, method, apiPath, query, typeof body === 'function' ? body() : body, bodyLength, sha)
+    if (parseCredential(remote.token) === null) {
+      return send(remote)
+    }
+    // signed: nonce of the last answer, or a fresh one from /api/info; once more if it was used meanwhile
+    for (let attempt = 0; ; attempt++) {
+      let nonce = attempt === 0 ? nonces.get(nonceKey(remote)) : undefined
+      if (!nonce) {
+        nonce = (await rawRequest({...remote, token: null, timeout: remote.timeout || 4000}, 'GET', '/api/info')).nonce
+      }
+      try {
+        return await send({...remote, nonce})
+      } catch (e) {
+        if (e.status !== 401 || attempt > 0) {
+          throw e
+        }
+      }
+    }
+  },
+
   getInfo = (remote) => request({...remote, token: null, timeout: remote.timeout || 1500}, 'GET', '/api/info'),
   listStories = (remote) => request(remote, 'GET', '/api/stories'),
   getParameters = (remote) => request(remote, 'GET', '/api/parameters'),
@@ -89,8 +159,25 @@ const
   }),
   setName = (remote, name) => request(remote, 'PUT', '/api/name', {name}),
   deleteItem = (remote, relPath) => request(remote, 'DELETE', '/api/item', {path: relPath}),
-  uploadFile = (remote, relPath, localFile) =>
-    request(remote, 'PUT', '/api/upload', {path: relPath}, fs.createReadStream(localFile), fs.statSync(localFile).size),
+  uploadFile = async (remote, relPath, localFile) =>
+    request(remote, 'PUT', '/api/upload', {path: relPath}, () => fs.createReadStream(localFile), fs.statSync(localFile).size, await sha256File(localFile)),
+  uploadVoice = (remote, id, localFile) => uploadFile(remote, 'Voice/' + id + '.mp3', localFile),
+  getStats = (remote) => request(remote, 'GET', '/api/stats'),
+  // [['2026-12-19', '2027-01-03'], ...]: first and last day off
+  setHolidays = (remote, ranges) => {
+    const body = Buffer.from(JSON.stringify(ranges))
+    return request(remote, 'PUT', '/api/holidays', null, body, body.length)
+  },
+
+  // Pairing: the console shows a code, the parent types it here; the key is derived on both sides, never sent.
+  pairStart = (remote) => rawRequest({...remote, token: null}, 'POST', '/api/pair/start'),
+  pairFinish = async (remote, clientId, code, pairNonce) => {
+    const
+      digits = String(code || '').replace(/\D/g, ''),
+      proof = hmacHex(digits, 'pair|' + pairNonce + '|' + clientId)
+    const result = await rawRequest({...remote, token: null}, 'POST', '/api/pair/finish', {client: clientId}, undefined, 0, null, {'X-Telmi-Proof': proof})
+    return {consoleId: result && result.id, credential: makeCredential(clientId, hmacHex(digits, 'key|' + pairNonce + '|' + clientId))}
+  },
 
   power = (remote, action) => request(remote, 'PUT', '/api/power', {action}),
   getLogs = (remote) => request(remote, 'GET', '/api/logs'),
@@ -224,6 +311,13 @@ const
 
 export {
   DEFAULT_PORT,
+  makeCredential,
+  parseCredential,
+  uploadVoice,
+  getStats,
+  setHolidays,
+  pairStart,
+  pairFinish,
   ALLOWED_EXTENSIONS,
   WRITABLE_PARAMETERS,
   parseHost,

@@ -7,7 +7,11 @@ import {getStoresPath, getStoriesPath} from './Helpers/AppPaths.js'
 import {readStories} from './Helpers/Stories.js'
 import {getLatestTelmiOSUpdate} from './Helpers/ForkReleases.js'
 import {isNewerVersion, versionStringToObject} from './Helpers/Version.js'
-import {candidateHosts, compareStories, transferStory, deleteItem, getInfo, getLogs, getParameters, power, hostKey, listMusic, listStories, parseHost, scanConsoles, setName, setParameters, setTime} from './Helpers/TelmiRemote.js'
+import {candidateHosts, compareStories, transferStory, deleteItem, getInfo, getLogs, getParameters, power, hostKey, listMusic, listStories, parseHost, scanConsoles, setName, setParameters, setTime, getStats, setHolidays, uploadVoice, pairStart, pairFinish} from './Helpers/TelmiRemote.js'
+import {getClientId} from './Helpers/TelmiClient.js'
+import {getHolidays} from './Helpers/SchoolHolidays.js'
+import {readVoices} from './Helpers/ConsoleVoices.js'
+import {VOICES_VERSION} from './Helpers/ConsoleVoicesTexts.js'
 
 const CONSOLES_FILE = 'wifi-consoles.json'
 
@@ -21,7 +25,10 @@ const
     }
   },
   writeConsoles = (consoles) => fs.writeFileSync(getStoresPath(CONSOLES_FILE), JSON.stringify({consoles})),
-  toRemote = (c) => ({...parseHost(c.host), token: c.token, timeout: 4000}),
+  // paired consoles sign their requests (credential), the others use their 6-digit code
+  credentialOf = (c) => c.credential || c.token,
+  toRemote = (c) => ({...parseHost(c.host), token: credentialOf(c), timeout: 4000}),
+  errorOf = (c, e) => e.status === 401 ? (c && c.credential ? 'wifi-bad-pairing' : 'wifi-bad-code') : 'wifi-unreachable',
   timeSynced = new Map(), // host -> last clock sync (ms)
   latestRelease = {checkedAt: 0, update: null},
 
@@ -86,17 +93,64 @@ const
         totalSpace: typeof info.totalSpace === 'number' ? info.totalSpace : null,
         locked,
         updatePending: info.updatePending === true,
+        updateRolledBack: info.updateRolledBack === true,
+        paired: typeof c.credential === 'string',
+        pairingSupported: info.pairing === true,
         latestVersion: update !== null ? update.version : null,
         updateAvailable: info.updatePending !== true && isUpdateAvailable(info.version, update)
       }
     } catch (e) {
-      return {...c, online: false, error: e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable', stories: []}
+      return {...c, online: false, error: errorOf(c, e), stories: []}
     }
   }
 
 // Telmi OS consoles reachable over Wi-Fi: saved list, network scan, story transfer.
 function mainEventTelmiWifi(mainWindow) {
   const sendConsoles = async () => mainWindow.webContents.send('wifi-consoles-data', await Promise.all(readConsoles().map(probe)))
+  const findConsole = (host) => readConsoles().find((c) => c.host === host)
+  // the renderer knows the code of a console, not its pairing key: resolved here
+  const credentialFor = (host, token) => {
+    const c = findConsole(host)
+    return c !== undefined ? credentialOf(c) : token
+  }
+
+  // Spoken messages (battery, daily limit, favorites), generated once with Piper then sent to every console
+  let voicesRunning = false
+  const generateVoices = () => {
+    if (voicesRunning) {
+      return
+    }
+    voicesRunning = true
+    runProcess(mainWindow, path.join('TelmiOS', 'ConsoleVoices.js'), [], () => {}, () => {}, () => {}, () => {
+      voicesRunning = false
+    })
+  }
+
+  // Background care of the consoles: school holidays of the chosen zone and spoken messages, kept up to date.
+  const holidaysSent = new Map() // host -> day
+  const maintain = async (c, info) => {
+    if (!info || info.telmiRemote < 3) {
+      return
+    }
+    const remote = {...toRemote(c), timeout: 30000}, today = new Date().toDateString()
+    if (c.holidaysZone && holidaysSent.get(c.host) !== today) {
+      const ranges = await getHolidays(c.holidaysZone)
+      if (ranges !== null) {
+        await setHolidays(remote, ranges)
+        holidaysSent.set(c.host, today)
+      }
+    }
+    if (c.voicesVersion !== VOICES_VERSION) {
+      const voices = readVoices()
+      if (voices === null) {
+        return generateVoices()
+      }
+      for (const v of voices) {
+        await uploadVoice(remote, v.id, v.file)
+      }
+      writeConsoles(readConsoles().map((x) => x.host === c.host ? {...x, voicesVersion: VOICES_VERSION} : x))
+    }
+  }
 
   let transferTaskRunning = null, transferCancelled = false
   const startTransfer = (host, token, stories) => {
@@ -141,9 +195,16 @@ function mainEventTelmiWifi(mainWindow) {
             await transferStory({...toRemote(c), timeout: 60000}, story.path)
             mainWindow.webContents.send('wifi-autosync-done', c.host, story.title, null)
           } catch (e) {
-            mainWindow.webContents.send('wifi-autosync-done', c.host, story.title, e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable')
+            mainWindow.webContents.send('wifi-autosync-done', c.host, story.title, errorOf(c, e))
             break
           }
+        }
+      }
+      for (const c of readConsoles()) {
+        try {
+          await maintain(c, await getInfo(toRemote(c)))
+        } catch (e) {
+          // offline or older Telmi OS: next round
         }
       }
     } catch (e) {
@@ -163,7 +224,7 @@ function mainEventTelmiWifi(mainWindow) {
 
   ipcMain.on('stories-transfer-wifi', (event, host, token, stories) => {
     transferCancelled = false
-    startTransfer(host, token, [...stories])
+    startTransfer(host, credentialFor(host, token), [...stories])
   })
 
   ipcMain.on('stories-transfer-wifi-cancel', () => {
@@ -227,7 +288,7 @@ function mainEventTelmiWifi(mainWindow) {
   }
   ipcMain.on('music-transfer-wifi', (event, host, token, musics) => {
     musicCancelled = false
-    startMusicTransfer(host, token, [...musics])
+    startMusicTransfer(host, credentialFor(host, token), [...musics])
   })
   ipcMain.on('music-transfer-wifi-cancel', () => {
     musicCancelled = true
@@ -243,7 +304,7 @@ function mainEventTelmiWifi(mainWindow) {
     updateTaskRunning = runProcess(
       mainWindow,
       path.join('TelmiOS', 'WifiUpdate.js'),
-      [host, token],
+      [host, credentialFor(host, token)],
       () => {},
       (message, current, total) => mainWindow.webContents.send('telmios-wifi-update-task', name, message, current, total),
       (error) => mainWindow.webContents.send('telmios-wifi-update-error', name, error),
@@ -260,17 +321,16 @@ function mainEventTelmiWifi(mainWindow) {
     }
   })
 
-  const findConsole = (host) => readConsoles().find((c) => c.host === host)
-
   ipcMain.on('wifi-console-parameters-get', async (event, host) => {
     const c = findConsole(host)
     try {
       if (c === undefined) {
         throw new Error('not found')
       }
-      mainWindow.webContents.send('wifi-console-parameters-data', host, await getParameters(toRemote(c)), null)
+      const params = await getParameters(toRemote(c))
+      mainWindow.webContents.send('wifi-console-parameters-data', host, {...params, holidaysZone: c.holidaysZone || ''}, null)
     } catch (e) {
-      mainWindow.webContents.send('wifi-console-parameters-data', host, null, e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable')
+      mainWindow.webContents.send('wifi-console-parameters-data', host, null, errorOf(c, e))
     }
   })
 
@@ -282,7 +342,55 @@ function mainEventTelmiWifi(mainWindow) {
       }
       mainWindow.webContents.send('wifi-console-logs-data', host, await getLogs(toRemote(c)), null)
     } catch (e) {
-      mainWindow.webContents.send('wifi-console-logs-data', host, null, e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable')
+      mainWindow.webContents.send('wifi-console-logs-data', host, null, errorOf(c, e))
+    }
+  })
+
+  // Listening statistics of a console (dashboard)
+  ipcMain.on('wifi-console-stats-get', async (event, host) => {
+    const c = findConsole(host)
+    try {
+      if (c === undefined) {
+        throw new Error('not found')
+      }
+      mainWindow.webContents.send('wifi-console-stats-data', host, await getStats(toRemote(c)), null)
+    } catch (e) {
+      mainWindow.webContents.send('wifi-console-stats-data', host, null, errorOf(c, e))
+    }
+  })
+
+  // Pairing: the console shows a code for 2 minutes, the parent types it, both sides derive the key.
+  const pairings = new Map() // host -> pairNonce
+  ipcMain.on('wifi-console-pair-start', async (event, host) => {
+    const c = findConsole(host)
+    try {
+      const {pairNonce} = await pairStart(toRemote(c || {host}))
+      pairings.set(host, pairNonce)
+      mainWindow.webContents.send('wifi-console-pair-started', host, null)
+    } catch (e) {
+      mainWindow.webContents.send('wifi-console-pair-started', host, e.status === 404 ? 'wifi-pair-unsupported' : 'wifi-unreachable')
+    }
+  })
+  ipcMain.on('wifi-console-pair-finish', async (event, host, code) => {
+    try {
+      if (!pairings.has(host)) {
+        throw Object.assign(new Error('no pairing'), {status: 409})
+      }
+      const {credential} = await pairFinish(toRemote(findConsole(host) || {host}), getClientId(), code, pairings.get(host))
+      pairings.delete(host)
+      const info = await getInfo(toRemote({host}))
+      const existing = findConsole(host)
+      writeConsoles([
+        ...readConsoles().filter((x) => x.host !== host),
+        {...(existing || {host, token: ''}), name: (existing && existing.name) || info.name || host, credential}
+      ])
+      mainWindow.webContents.send('wifi-console-pair-done', host, null)
+      sendConsoles()
+    } catch (e) {
+      if (e.status !== 401) {
+        pairings.delete(host)
+      }
+      mainWindow.webContents.send('wifi-console-pair-done', host, e.status === 401 ? 'wifi-pair-bad-code' : (e.status === 409 ? 'wifi-pair-expired' : 'wifi-unreachable'))
     }
   })
 
@@ -295,7 +403,7 @@ function mainEventTelmiWifi(mainWindow) {
       await action(toRemote(c), ...args)
       mainWindow.webContents.send('wifi-console-action-done', host, channel, null)
     } catch (e) {
-      mainWindow.webContents.send('wifi-console-action-done', host, channel, e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable')
+      mainWindow.webContents.send('wifi-console-action-done', host, channel, errorOf(c, e))
     }
     sendConsoles()
   })
@@ -319,17 +427,30 @@ function mainEventTelmiWifi(mainWindow) {
       if (!/^\d{6}$/.test(String(params.remoteToken || ''))) {
         delete params.remoteToken // empty: keep the current code
       }
+      // school holidays zone: kept by Telmi Sync, which sends the calendar (Saves/.holidays)
+      const zone = typeof params.holidaysZone === 'string' ? params.holidaysZone : (c.holidaysZone || '')
+      delete params.holidaysZone
       await setParameters(toRemote(c), params)
+      if (zone !== '') {
+        const ranges = await getHolidays(zone)
+        if (ranges !== null) {
+          await setHolidays(toRemote(c), ranges)
+          holidaysSent.set(host, new Date().toDateString())
+        }
+      } else if (c.holidaysZone) {
+        await setHolidays(toRemote(c), [])
+      }
       // the console uses its new code and name right away: keep them for the next requests
       writeConsoles(readConsoles().map((x) => x.host !== host ? x : {
         ...x,
         token: params.remoteToken || x.token,
-        name: String(params.remoteName || '').trim() || x.name
+        name: String(params.remoteName || '').trim() || x.name,
+        holidaysZone: zone
       }))
       mainWindow.webContents.send('wifi-console-parameters-saved', host, null)
       sendConsoles()
     } catch (e) {
-      mainWindow.webContents.send('wifi-console-parameters-saved', host, e.status === 401 ? 'wifi-bad-code' : (e.status === 400 ? e.message : 'wifi-unreachable'))
+      mainWindow.webContents.send('wifi-console-parameters-saved', host, e.status === 400 ? e.message : errorOf(c, e))
     }
   })
 
@@ -354,9 +475,11 @@ function mainEventTelmiWifi(mainWindow) {
 
     for (const f of found) {
       const p = pending.find((x) => x.name === f.name)
-      const probed = p === undefined ? null : await probe({host: f.host, token: p.token, name: f.name})
+      const probed = p === undefined ? null : await probe({host: f.host, token: p.token, credential: p.credential, name: f.name})
       if (probed !== null && probed.online) {
-        writeConsoles([...readConsoles().filter((c) => c.host !== f.host), {host: f.host, token: p.token, name: f.name}])
+        writeConsoles([...readConsoles().filter((c) => c.host !== f.host), {
+          host: f.host, token: p.token, name: f.name, ...(p.credential ? {credential: p.credential} : {})
+        }])
       } else {
         remaining.push(f)
       }
