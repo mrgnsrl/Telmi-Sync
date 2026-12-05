@@ -167,32 +167,37 @@ function RSSFeedList() {
   )
   useElectronEmitter('store-rssfeed-get', [])
 
-  return <div className={styles.tableContainer}>
+  return <div className={styles.listWrapper}>
     <div className={styles.safetyFilter}>
-      <label>
-        <input type="checkbox"
-               checked={filter.noAds}
-               onChange={(e) => setFilter({...filter, noAds: e.target.checked})}/>
-        {getLocale('rssfeed-filter-no-ads')}
-      </label>
-      <label>
-        {getLocale('rssfeed-filter-age')}
-        <select value={filter.maxAge} onChange={(e) => setFilter({...filter, maxAge: parseInt(e.target.value, 10) || 0})}>
-          <option value={0}>{getLocale('rssfeed-filter-age-all')}</option>
-          {[3, 4, 5, 6, 7, 8, 9, 10, 12].map((a) => <option key={a} value={a}>{getLocale('rssfeed-filter-age-n', a)}</option>)}
-        </select>
-      </label>
+      <div className={styles.filterGroup}>
+        <button className={filter.noAds ? styles.chipSelected : styles.chip}
+                onClick={() => setFilter({...filter, noAds: !filter.noAds})}>
+          {filter.noAds ? '✓ ' : ''}{getLocale('rssfeed-filter-no-ads')}
+        </button>
+      </div>
+      <div className={styles.filterGroup}>
+        <span className={styles.filterLabel}>{getLocale('rssfeed-filter-age')}</span>
+        {
+          [0, 3, 4, 5, 6, 7, 8, 10].map((a) => <button key={a}
+                                                        className={filter.maxAge === a ? styles.chipSelected : styles.chip}
+                                                        onClick={() => setFilter({...filter, maxAge: a})}>
+            {a === 0 ? getLocale('rssfeed-filter-age-all') : getLocale('rssfeed-filter-age-n', a)}
+          </button>)
+        }
+      </div>
       {
         visibleFeeds.length < rssFeeds.length &&
         <span className={styles.safetyFilterCount}>{getLocale('rssfeed-filter-hidden', rssFeeds.length - visibleFeeds.length)}</span>
       }
     </div>
-    <Table titleLeft={getLocale('discover-rss-feed')}
-           data={rssFeedsTableData}
-           onSelect={onSelect}
-           isLoading={!rssFeeds.length}
-           additionalHeaderButtons={additionalHeaderButtons}/>
-    <Banner href="https://podcasts.telmi.fr/" src={imageBanner} background="#2c1347"/>
+    <div className={styles.tableContainer}>
+      <Table titleLeft={getLocale('discover-rss-feed')}
+             data={rssFeedsTableData}
+             onSelect={onSelect}
+             isLoading={!rssFeeds.length}
+             additionalHeaderButtons={additionalHeaderButtons}/>
+      <Banner href="https://podcasts.telmi.fr/" src={imageBanner} background="#2c1347"/>
+    </div>
   </div>
 }
 

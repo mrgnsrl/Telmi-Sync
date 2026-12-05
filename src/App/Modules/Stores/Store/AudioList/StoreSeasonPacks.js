@@ -8,6 +8,7 @@ import ModalElectronTaskVisualizer from '../../../../Components/Electron/Modal/M
 
 import styles from './StoreAudioList.module.scss'
 import {seasonPackLabels} from './SeasonPackLabels.js'
+import {useTelmiSyncParams} from '../../../../Components/TelmiSyncParams/TelmiSyncParamsHooks.js'
 
 const {ipcRenderer} = window.require('electron')
 
@@ -20,6 +21,8 @@ function StoreSeasonPacks({store, storeData, consoles = [], large = false}) {
     localStories = useLocalStories(),
     [plan, setPlan] = useState(null),
     [follows, setFollows] = useState([]),
+    {params} = useTelmiSyncParams(),
+    autoForAll = params !== null && params !== undefined && params.podcastsAutoDownload === true,
     localUuids = useMemo(() => localStories.map((s) => s.uuid).filter((u) => typeof u === 'string'), [localStories]),
     options = useMemo(
       () => ({
@@ -129,12 +132,13 @@ function StoreSeasonPacks({store, storeData, consoles = [], large = false}) {
         </li>)
       }
     </ul>
-    <label className={styles.seasonPacksFollow} title={getLocale('season-packs-follow-help')}>
-      <input type="checkbox"
-             checked={follows.includes(store.url)}
-             onChange={(e) => ipcRenderer.send('season-packs-follow', store.url, e.target.checked, options)}/>
-      {getLocale('season-packs-follow')}
-    </label>
+    <button className={autoForAll || follows.includes(store.url) ? styles.seasonPacksFollowOn : styles.seasonPacksFollow}
+            title={getLocale(autoForAll ? 'season-packs-follow-general' : 'season-packs-follow-help')}
+            disabled={autoForAll}
+            onClick={() => ipcRenderer.send('season-packs-follow', store.url, !follows.includes(store.url), options)}>
+      {autoForAll || follows.includes(store.url) ? '✓ ' : ''}{getLocale('season-packs-follow')}
+      {autoForAll && <span className={styles.seasonPacksFollowNote}> · {getLocale('season-packs-follow-general-short')}</span>}
+    </button>
     {
       toCreate + toUpdate > 0
         ? <ButtonIconTextDownload text={getLocale(toUpdate ? 'season-packs-update' : 'season-packs-create', toCreate + toUpdate)}

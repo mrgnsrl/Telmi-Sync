@@ -513,13 +513,17 @@ const en = {
   'wifi-stats-top': 'Most listened stories',
   'wifi-stats-empty': 'No listening recorded yet.',
   'wifi-telmios-rolled-back': 'The last Telmi OS update did not start: the console went back to the previous version.',
-  'season-packs-follow': 'Automatic download: create and update the packs by themselves',
+  'season-packs-follow': 'Automatic download',
   'season-packs-follow-help': 'Telmi Sync reads this podcast again every 3 hours while it is open, creates the packs of new seasons, updates the others, then sends them to the consoles with automatic update on.',
   'rssfeed-filter-no-ads': 'Hide podcasts with ads',
   'rssfeed-filter-age': 'Child\'s age:',
   'rssfeed-filter-age-all': 'All',
   'rssfeed-filter-age-n': '{0} years',
   'rssfeed-filter-hidden': '{0} podcast(s) hidden',
+  'podcasts-auto-download': 'Automatic download of followed podcasts',
+  'podcasts-auto-download-help': 'For every podcast of the Podcasts tab: every 3 hours while Telmi Sync is open, the packs of new seasons are created, the others updated, then sent to the consoles with automatic update on.',
+  'season-packs-follow-general': 'On for every followed podcast in the Telmi Sync settings',
+  'season-packs-follow-general-short': 'for every podcast (settings)',
 }
 
 export default en

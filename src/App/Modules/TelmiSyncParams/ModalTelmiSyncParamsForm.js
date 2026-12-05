@@ -6,6 +6,8 @@ import ModalLayoutPadded from '../../Components/Modal/ModalLayoutPadded.js'
 import ButtonsContainer from '../../Components/Buttons/ButtonsContainer.js'
 import ButtonIconTextCheck from '../../Components/Buttons/IconsTexts/ButtonIconTextCheck.js'
 import InputSelect from '../../Components/Form/Input/InputSelect.js'
+import InputSwitch from '../../Components/Form/Input/InputSwitch.js'
+import {seasonPackLabels} from '../Stores/Store/AudioList/SeasonPackLabels.js'
 import ModalTitle from '../../Components/Modal/ModalTitle.js'
 import ModalContent from '../../Components/Modal/ModalContent.js'
 import Form from '../../Components/Form/Form.js'
@@ -17,7 +19,8 @@ function ModalTelmiSyncParamsForm({onClose}) {
     [audioDevices, setAudioDevices] = useState([]),
     [appVersion, setAppVersion] = useState(''),
     inputRef0 = useRef(),
-    inputRef1 = useRef()
+    inputRef1 = useRef(),
+    autoDownloadRef = useRef()
 
   useEffect(
     () => {
@@ -59,6 +62,12 @@ function ModalTelmiSyncParamsForm({onClose}) {
                            {value: 'fr_FR-dantsu/0', text: 'DantSu'},
                          ]}
                          ref={inputRef1}/>
+            <InputSwitch label={getLocale('podcasts-auto-download')}
+                         key="podcasts-auto-download"
+                         id="podcasts-auto-download"
+                         defaultValue={params.podcastsAutoDownload === true}
+                         ref={autoDownloadRef}/>
+            <p>{getLocale('podcasts-auto-download-help')}</p>
           </ModalContent>
           <ButtonsContainer>
             <ButtonIconTextCheck text={getLocale('save')}
@@ -68,11 +77,18 @@ function ModalTelmiSyncParamsForm({onClose}) {
                                      [
                                        inputRef0,
                                        inputRef1,
+                                       autoDownloadRef
                                      ],
                                      (values) => {
                                        const piper = values[1].split('/')
                                        saveParams(Object.assign(
-                                         {...params, piper: {voice: piper[0], speaker: piper[1]}},
+                                         {
+                                           ...params,
+                                           piper: {voice: piper[0], speaker: piper[1]},
+                                           podcastsAutoDownload: values[2] === true,
+                                           // texts of the packs built in the background, in the parent's language
+                                           podcastsAutoOptions: {question: getLocale('which-story'), labels: seasonPackLabels(getLocale)}
+                                         },
                                          values[0] !== undefined ? {microphone: values[0]} : null
                                        ))
                                        onClose()
