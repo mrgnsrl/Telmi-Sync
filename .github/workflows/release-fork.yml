@@ -47,5 +47,5 @@ jobs:
           name: Telmi Sync ${{ steps.version.outputs.version }} (fork mrgnsrl)
           target_commitish: ${{ github.sha }}
           files: |
-            dist/*.dmg
-            dist/*.zip
+            electron/dist/*.dmg
+            electron/dist/*.zip
