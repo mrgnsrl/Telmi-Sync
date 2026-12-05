@@ -423,10 +423,39 @@ function mainEventStores(mainWindow) {
 
   let seasonTaskRunning = null, seasonCancelled = false, seasonFailed = []
   // auto: built in the background for a followed podcast; onDone: called when the queue is empty
+  // One season build at a time: the others (another podcast, the automatic download, a retry) wait their turn.
+  // Two builds at once used to share the same temporary folder and break each other.
+  const seasonPending = []
+  const enqueueSeason = (storeUrl, storeInfo, items, options, auto = false, onDone = () => {}) => {
+    const queued = new Set([
+      ...(seasonActive !== null ? [seasonActive.current, ...seasonActive.queue].filter(Boolean).map((it) => it.key) : []),
+      ...seasonPending.flatMap((j) => j.items.map((it) => it.key))
+    ])
+    const fresh = items.filter((it) => !queued.has(it.key))
+    if (!fresh.length) {
+      return onDone()
+    }
+    if (seasonActive === null && seasonTaskRunning === null) {
+      seasonCancelled = false
+      return runSeasonBuild(storeUrl, storeInfo, fresh, options, auto, onDone)
+    }
+    seasonPending.push({storeUrl, storeInfo, items: fresh, options, auto, onDone})
+    notify('season-packs-build-waiting', [...(seasonActive ? seasonActive.queue : []), ...seasonPending.flatMap((j) => j.items)])
+  }
+
   const runSeasonBuild = (storeUrl, storeInfo, queue, options, auto = false, onDone = () => {}) => {
     if (seasonCancelled || !queue.length) {
       seasonTaskRunning = null
       seasonActive = null
+      if (seasonCancelled) {
+        seasonPending.splice(0).forEach((j) => j.onDone())
+      }
+      const next = seasonPending.shift()
+      if (next !== undefined) {
+        onDone()
+        seasonCancelled = false
+        return runSeasonBuild(next.storeUrl, next.storeInfo, next.items, next.options, next.auto, next.onDone)
+      }
       notify('season-packs-build-task', '', '', 0, 0)
       ipcMain.emit('local-stories-get')
       return onDone()
@@ -519,7 +548,7 @@ function mainEventStores(mainWindow) {
             queue = planToBuild(seasonPlan(storeUrl, parsed.store, parsed.data, localUuids, options))
           if (queue.length) {
             seasonCancelled = false
-            await new Promise((resolve) => runSeasonBuild(storeUrl, parsed.store, queue, options, true, resolve))
+            await new Promise((resolve) => enqueueSeason(storeUrl, parsed.store, queue, options, true, resolve))
           }
           if (follow.general !== true) {
             writeFollows({...readFollows(), [storeUrl]: {...follow, checkedAt: Date.now()}})
@@ -555,7 +584,7 @@ function mainEventStores(mainWindow) {
     }
     if (saved.season && Array.isArray(saved.season.items) && saved.season.items.length && seasonTaskRunning === null) {
       seasonCancelled = false
-      runSeasonBuild(saved.season.storeUrl, saved.season.storeInfo, saved.season.items, saved.season.options || {}, saved.season.auto === true)
+      enqueueSeason(saved.season.storeUrl, saved.season.storeInfo, saved.season.items, saved.season.options || {}, saved.season.auto === true)
     }
     sendDownloads()
   }
@@ -591,15 +620,12 @@ function mainEventStores(mainWindow) {
         toBuild = planToBuild(seasonPlan(storeUrl, storeInfo, episodes, localUuids, opts)),
         // options.keys: build only these packs (one season), otherwise every new or updated pack
         selected = Array.isArray(opts.keys) ? toBuild.filter((p) => opts.keys.includes(p.key)) : toBuild
-      runSeasonBuild(storeUrl, storeInfo, selected, opts)
+      enqueueSeason(storeUrl, storeInfo, selected, opts)
     }
   )
 
   // "Retry" button: the packs that failed MAX_ATTEMPTS times, store after store
   ipcMain.on('season-packs-build-retry', (event, title) => {
-    if (seasonTaskRunning !== null) {
-      return
-    }
     const failed = seasonFailed.filter((f) => !title || f.title === title)
     seasonFailed = seasonFailed.filter((f) => !failed.includes(f))
     sendDownloads()
@@ -610,7 +636,7 @@ function mainEventStores(mainWindow) {
       }
       const first = failed[0], same = failed.filter((f) => f.storeUrl === first.storeUrl)
       same.forEach((f) => failed.splice(failed.indexOf(f), 1))
-      runSeasonBuild(first.storeUrl, first.storeInfo, same.map((f) => f.planItem), first.options, false, next)
+      enqueueSeason(first.storeUrl, first.storeInfo, same.map((f) => f.planItem), first.options, false, next)
     }
     next()
   })

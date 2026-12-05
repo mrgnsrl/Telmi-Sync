@@ -16,6 +16,7 @@ const
   },
 
   convertAudios = (srcAudios, dstAudios, index, length, onEnd, forceConverting, forceVolume) => {
+    const failures = []
     if (!srcAudios.length) {
       onEnd(index)
       return
@@ -32,10 +33,19 @@ const
 
         process.stdout.write('*converting-audio*' + (index++) + '*' + length + '*')
 
-        convertAudio(srcAudio, dstAudio, forceConverting, forceVolume).finally(callback)
+        // a failure must be caught here: an unhandled rejection is written on stderr and the whole task
+        // was then reported as failed with an unreadable "UnhandledPromiseRejectionWarning: undefined"
+        convertAudio(srcAudio, dstAudio, forceConverting, forceVolume)
+          .catch((e) => failures.push(path.basename(srcAudio) + ' : ' + (e && e.message ? e.message : 'conversion impossible')))
+          .finally(callback)
         return true
       }
-    ).finally(() => onEnd(index))
+    ).finally(() => {
+      if (failures.length) {
+        process.stderr.write('audio-conversion-failed : ' + failures.slice(0, 3).join(' | ') + (failures.length > 3 ? ' (+' + (failures.length - 3) + ')' : ''))
+      }
+      onEnd(index)
+    })
   },
 
   checkCoverExists = (artist, album, coverPath) => {

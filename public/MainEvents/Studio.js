@@ -135,7 +135,7 @@ function mainEventStudio(mainWindow) {
         path.join('Studio', 'StudioSave.js'),
         [jsonPath],
         () => {
-          ipcMain.emit('studio-story-get', event, readStoryMetadata(storiesPath, newStoryDirectory))
+          ipcMain.emit('studio-story-get', event, readStoryMetadata(storiesPath, newStoryDirectory) || null)
         },
         (message, current, total) => {
           mainWindow.webContents.send('studio-story-save-task', 'story-saving', message, current, total)

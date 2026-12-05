@@ -21,6 +21,10 @@ function main (url) {
     })
 }
 
+// a rejected promise nobody caught: one readable line instead of Node's warning (which is written on stderr
+// and made the task fail with "UnhandledPromiseRejectionWarning: undefined")
+process.on('unhandledRejection', (e) => process.stderr.write(e && e.message ? e.message : 'unexpected-error'))
+
 const _params_ = getProcessParams()
 
 if (_params_.length === 0) {

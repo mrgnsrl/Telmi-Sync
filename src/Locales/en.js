@@ -542,6 +542,7 @@ const en = {
   'downloads-failed-help': 'These downloads failed 3 times in a row. Check the connection, then retry them.',
   'downloads-retry-all': 'Retry all',
   'downloads-dismiss': 'Remove',
+  'unexpected-error': 'Unexpected error',
 }
 
 export default en

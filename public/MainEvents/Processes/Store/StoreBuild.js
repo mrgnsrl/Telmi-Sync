@@ -13,8 +13,13 @@ import {createPathDirectories, rmDirectory} from '../../Helpers/Files.js'
 import {downloadFile} from '../../Helpers/Request.js'
 import {stripHtmlTags} from '../../Helpers/Strings.js'
 
+// a rejected promise nobody caught: one readable line instead of Node's warning (which is written on stderr
+// and made the task fail with "UnhandledPromiseRejectionWarning: undefined")
+process.on('unhandledRejection', (e) => process.stderr.write(e && e.message ? e.message : 'unexpected-error'))
+
 const
-  tmpFolder = initTmpPath('store-builder'),
+  // one folder per build process: a season pack and a store pack can be built at the same time
+  tmpFolder = initTmpPath('store-builder-' + process.pid),
 
   convertTextToSpeech = (stringsTTS, index, length, callback) => {
     process.stdout.write('*tts-converting*' + (index++) + '*' + length + '*')
@@ -378,7 +383,9 @@ function main(jsonPath) {
       titleTts = audioList.ttsTitle || metadata.title,
       finalPath = getStoriesPath(generateDirNameStory(metadata.title, metadata.uuid, metadata.age, metadata.category)),
       // An update is built aside then swapped in, so a failed build keeps the previous pack.
-      dstPath = audioList.update === true ? path.join(tmpFolder, 'pack') : finalPath,
+      // built aside then moved into the stories folder when complete: a half-built pack never shows up there
+      // (the list of stories took it for a corrupted story, and deleted it)
+      dstPath = path.join(tmpFolder, 'pack'),
       dstPathImages = path.join(dstPath, 'images'),
       dstPathAudio = path.join(dstPath, 'audios'),
       flatAudioList = audioListToFlatArray(audioList),
@@ -527,11 +534,13 @@ function main(jsonPath) {
                               fs.writeFileSync(path.join(dstPath, 'nodes.json'), JSON.stringify(nodes))
                               fs.writeFileSync(path.join(dstPath, 'notes.json'), JSON.stringify(notes))
                               fs.writeFileSync(path.join(dstPath, 'metadata.json'), JSON.stringify(metadata))
-                              if (dstPath !== finalPath) {
-                                rmDirectory(finalPath)
+                              rmDirectory(finalPath)
+                              try {
+                                fs.renameSync(dstPath, finalPath)
+                              } catch (e) {
                                 fs.cpSync(dstPath, finalPath, {recursive: true})
-                                rmDirectory(dstPath)
                               }
+                              rmDirectory(tmpFolder)
                               process.stdout.write('success')
                             })
                             .catch(() => process.stderr.write('file-not-found'))

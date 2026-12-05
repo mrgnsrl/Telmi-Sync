@@ -49,11 +49,17 @@ const
         '-ac', '2',
         '-b:a', bitrate + 'k',
         dstMp3])
+      let errors = ''
+      stream.stderr.on('data', (d) => {
+        errors = (errors + d.toString()).slice(-400)
+      })
+      stream.on('error', (e) => reject(e))
       stream.on('close', (code) => {
         if (code === 0) {
           resolve()
         } else {
-          reject()
+          // last line of ffmpeg: why the file could not be converted
+          reject(new Error(errors.trim().split('\n').pop() || ('ffmpeg ' + code)))
         }
       })
     })
@@ -75,8 +81,8 @@ const
             try {
               fs.copyFileSync(srcFile, dstMp3)
               resolve()
-            } catch (ignored) {
-              reject()
+            } catch (e) {
+              reject(e)
             }
           } else {
             ffmpegAudioToMp3(
@@ -86,13 +92,13 @@ const
               forceVolume ? maxVolume : 0
             )
               .then(() => resolve())
-              .catch(() => reject())
+              .catch((e) => reject(e))
           }
         })
-        .catch((e) => {
+        .catch(() => {
           ffmpegAudioToMp3(srcFile, dstMp3, 192, 0)
             .then(() => resolve())
-            .catch(() => reject())
+            .catch((e) => reject(e))
         })
     })
   },

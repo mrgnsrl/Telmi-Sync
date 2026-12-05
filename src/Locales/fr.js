@@ -541,6 +541,7 @@ const fr = {
   'downloads-failed-help': 'Ces téléchargements ont échoué 3 fois de suite. Vérifiez la connexion puis relancez-les.',
   'downloads-retry-all': 'Tout relancer',
   'downloads-dismiss': 'Retirer',
+  'unexpected-error': 'Erreur inattendue',
 }
 
 export default fr

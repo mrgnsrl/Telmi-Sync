@@ -45,6 +45,16 @@ const
     fs.writeFileSync(pathFile, JSON.stringify(getMetadataStory(metadata, image)))
   },
 
+  isRecentlyModified = (dirPath) => {
+    try {
+      const newest = [dirPath, ...fs.readdirSync(dirPath).map((f) => path.join(dirPath, f))]
+        .reduce((t, f) => Math.max(t, fs.statSync(f).mtimeMs), 0)
+      return Date.now() - newest < 30 * 60000
+    } catch (e) {
+      return false
+    }
+  },
+
   readStoryMetadata = (storiesPath, directory) => {
     const
       storyPath = path.join(storiesPath, directory),
@@ -59,6 +69,11 @@ const
       !fs.existsSync(nodesPath) || !fs.existsSync(mdPath) || !fs.existsSync(mp3Path) ||
       !fs.existsSync(pngPath) || !fs.existsSync(audiosPath) || !fs.existsSync(imagesPath)
     ) {
+      // a story being written (import, merge, studio, copy to the SD card) is incomplete for a while:
+      // left alone and not reported; only an incomplete folder untouched for 30 minutes is removed
+      if (isRecentlyModified(storyPath)) {
+        return undefined
+      }
       rmDirectory(storyPath)
       return null
     }
@@ -95,6 +110,9 @@ const
       .reduce(
         (acc, d) => {
           const md = readStoryMetadata(storiesPath, d)
+          if (md === undefined) {
+            return acc // being written: listed once complete
+          }
           return md !== null ? {...acc, stories: [...acc.stories, md]} : {...acc, error: [...acc.error, d]}
         },
         {stories: [], error:[]}
