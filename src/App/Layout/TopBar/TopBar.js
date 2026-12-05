@@ -1,4 +1,4 @@
-import {useCallback} from 'react'
+import {useCallback, useState} from 'react'
 import {useLocale} from '../../Components/Locale/LocaleHooks.js'
 import {useModal} from '../../Components/Modal/ModalHooks.js'
 
@@ -7,6 +7,9 @@ import {routeStores} from '../../Modules/Stores/Routes.js'
 import {routeStudio} from '../../Modules/Studio/Routes.js'
 import {routeRSSFeed} from '../../Modules/RSSFeed/Routes.js'
 import {routeAndroidApp} from '../../Modules/AndroidApp/Routes.js'
+import {routeDownloads} from '../../Modules/Downloads/Routes.js'
+import {useElectronEmitter, useElectronListener} from '../../Components/Electron/Hooks/UseElectronEvent.js'
+import ButtonIconTextDownload from '../../Components/Buttons/IconsTexts/ButtonIconTextDownload.js'
 
 import ButtonIconXMark from '../../Components/Buttons/Icons/ButtonIconXMark.js'
 import ButtonIconWindow from '../../Components/Buttons/Icons/ButtonIconWindow.js'
@@ -32,6 +35,8 @@ function TopBar({currentModule}) {
   const
     {getLocale} = useLocale(),
     {addModal, rmModal} = useModal(),
+    [downloads, setDownloads] = useState({running: [], waiting: [], failed: []}),
+    downloadsCount = downloads.running.length + downloads.waiting.length,
     onMaximize = useCallback(() => ipcRenderer.send('window-maximize'), []),
     onMinimize = useCallback(() => ipcRenderer.send('window-minimize'), []),
     onClose = useCallback(() => ipcRenderer.send('close'), []),
@@ -45,6 +50,9 @@ function TopBar({currentModule}) {
       },
       [addModal, rmModal]
     )
+
+  useElectronListener('downloads-data', (d) => setDownloads(d), [setDownloads])
+  useElectronEmitter('downloads-get', [])
 
   return <div className={styles.container}>
     <div className={styles.navigation}>
@@ -67,6 +75,10 @@ function TopBar({currentModule}) {
                                                                       route={routeStudio}
                                                                       currentModule={currentModule}
                                                                       clickable={false}/>}
+        <TopButtonNavigation buttonComponent={ButtonIconTextDownload}
+                             text={getLocale('downloads') + (downloadsCount ? ' (' + downloadsCount + ')' : '') + (downloads.failed.length ? ' ⚠' : '')}
+                             route={routeDownloads}
+                             currentModule={currentModule}/>
         <TopButtonNavigation buttonComponent={ButtonIconTextSmartphone}
                              text={getLocale('android-app')}
                              route={routeAndroidApp}

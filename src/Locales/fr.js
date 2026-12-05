@@ -533,6 +533,14 @@ const fr = {
   'background-tasks-retry': 'Relancer',
   'retrying': 'Nouvelle tentative…',
   'downloads-in-background': 'Téléchargements en arrière-plan (petite fenêtre dans le coin)',
+  'downloads': 'Téléchargements',
+  'downloads-empty': 'Aucun téléchargement en cours.',
+  'downloads-running': 'En cours',
+  'downloads-waiting': 'En attente ({0})',
+  'downloads-failed': 'Échecs ({0})',
+  'downloads-failed-help': 'Ces téléchargements ont échoué 3 fois de suite. Vérifiez la connexion puis relancez-les.',
+  'downloads-retry-all': 'Tout relancer',
+  'downloads-dismiss': 'Retirer',
 }
 
 export default fr

@@ -534,6 +534,14 @@ const en = {
   'background-tasks-retry': 'Retry',
   'retrying': 'Trying again…',
   'downloads-in-background': 'Downloads in the background (small window in the corner)',
+  'downloads': 'Downloads',
+  'downloads-empty': 'No download in progress.',
+  'downloads-running': 'In progress',
+  'downloads-waiting': 'Waiting ({0})',
+  'downloads-failed': 'Failed ({0})',
+  'downloads-failed-help': 'These downloads failed 3 times in a row. Check the connection, then retry them.',
+  'downloads-retry-all': 'Retry all',
+  'downloads-dismiss': 'Remove',
 }
 
 export default en
