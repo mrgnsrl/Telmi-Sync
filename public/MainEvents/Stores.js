@@ -213,13 +213,17 @@ function mainEventStores(mainWindow) {
         fs.writeFileSync(getStoresPath(QUEUE_FILE), JSON.stringify({
           downloads: [...(downloadCurrent !== null ? [downloadCurrent] : []), ...downloadQueue].map((st) => ({...st, attempt: 1})),
           build: buildCurrent,
-          season: seasonActive === null ? null : {
-            storeUrl: seasonActive.storeUrl,
-            storeInfo: seasonActive.storeInfo,
-            options: seasonActive.options,
-            auto: seasonActive.auto,
-            items: [...(seasonActive.current ? [seasonActive.current] : []), ...seasonActive.queue].map((it) => ({...it, attempt: 1}))
-          },
+          // the season build running, then those waiting their turn (other podcasts)
+          seasons: [
+            ...(seasonActive === null ? [] : [{
+              storeUrl: seasonActive.storeUrl,
+              storeInfo: seasonActive.storeInfo,
+              options: seasonActive.options,
+              auto: seasonActive.auto,
+              items: [...(seasonActive.current ? [seasonActive.current] : []), ...seasonActive.queue]
+            }]),
+            ...seasonPending.map((j) => ({storeUrl: j.storeUrl, storeInfo: j.storeInfo, options: j.options, auto: j.auto, items: j.items}))
+          ].map((j) => ({...j, items: j.items.map((it) => ({...it, attempt: 1}))})),
           failed: {downloads: downloadFailed, build: buildFailed, seasons: seasonFailed}
         }))
       } catch (e) {
@@ -440,7 +444,7 @@ function mainEventStores(mainWindow) {
       return runSeasonBuild(storeUrl, storeInfo, fresh, options, auto, onDone)
     }
     seasonPending.push({storeUrl, storeInfo, items: fresh, options, auto, onDone})
-    notify('season-packs-build-waiting', [...(seasonActive ? seasonActive.queue : []), ...seasonPending.flatMap((j) => j.items)])
+    notify('season-packs-build-waiting', [...(seasonActive ? seasonActive.queue : []), ...seasonPending.flatMap((j) => j.items)].map((p) => ({title: p.title})))
   }
 
   const runSeasonBuild = (storeUrl, storeInfo, queue, options, auto = false, onDone = () => {}) => {
@@ -470,7 +474,7 @@ function mainEventStores(mainWindow) {
     seasonActive = {storeUrl, storeInfo, options, auto, queue, current: planItem}
 
     notify('season-packs-build-task', audioList.title, attempt > 1 ? 'retrying' : 'initialize', 0, 1)
-    notify('season-packs-build-waiting', queue.map((p) => ({title: p.title})))
+    notify('season-packs-build-waiting', [...queue, ...seasonPending.flatMap((j) => j.items)].map((p) => ({title: p.title})))
 
     rmFile(pathJson)
     fs.writeFileSync(pathJson, JSON.stringify(audioList))
@@ -527,9 +531,11 @@ function mainEventStores(mainWindow) {
   // Followed podcasts: the feed is read again every 3 hours (and soon after Telmi Sync starts),
   // new seasons get their pack and packs with new episodes are rebuilt.
   let autoRunning = false
+  // Every followed podcast is read, and all their packs to create or update go in the build queue at once
+  // (it used to wait until the first podcast was fully built before even looking at the second one).
   const autoUpdate = async (onlyUrl = null) => {
-    if (autoRunning || seasonTaskRunning !== null) {
-      return setTimeout(() => autoUpdate(onlyUrl), 60000)
+    if (autoRunning) {
+      return setTimeout(() => autoUpdate(onlyUrl), 30000)
     }
     autoRunning = true
     try {
@@ -547,8 +553,7 @@ function mainEventStores(mainWindow) {
             options = follow.options || {},
             queue = planToBuild(seasonPlan(storeUrl, parsed.store, parsed.data, localUuids, options))
           if (queue.length) {
-            seasonCancelled = false
-            await new Promise((resolve) => enqueueSeason(storeUrl, parsed.store, queue, options, true, resolve))
+            enqueueSeason(storeUrl, parsed.store, queue, options, true)
           }
           if (follow.general !== true) {
             writeFollows({...readFollows(), [storeUrl]: {...follow, checkedAt: Date.now()}})
@@ -582,10 +587,11 @@ function mainEventStores(mainWindow) {
     if (saved.build && buildTaskRunning === null) {
       runBuild(saved.build, 1)
     }
-    if (saved.season && Array.isArray(saved.season.items) && saved.season.items.length && seasonTaskRunning === null) {
+    const seasons = Array.isArray(saved.seasons) ? saved.seasons : (saved.season ? [saved.season] : [])
+    seasons.filter((j) => Array.isArray(j.items) && j.items.length).forEach((j) => {
       seasonCancelled = false
-      enqueueSeason(saved.season.storeUrl, saved.season.storeInfo, saved.season.items, saved.season.options || {}, saved.season.auto === true)
-    }
+      enqueueSeason(j.storeUrl, j.storeInfo, j.items, j.options || {}, j.auto === true)
+    })
     sendDownloads()
   }
   setTimeout(resumeQueues, 8000)
