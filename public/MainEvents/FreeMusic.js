@@ -1,4 +1,5 @@
 import {ipcMain} from 'electron'
+import {formatError} from './Helpers/ErrorMessages.js'
 import * as fs from 'fs'
 import * as path from 'path'
 import runProcess from './Processes/RunProcess.js'
@@ -62,7 +63,7 @@ function mainEventFreeMusic(mainWindow) {
       }
       mainWindow.webContents.send('free-music-results', key, items, null)
     } catch (e) {
-      log.warn('Search failed (' + source + ')', e && e.message)
+      log.warn('Search failed (' + source + '): ' + formatError(e))
       mainWindow.webContents.send('free-music-results', key, [], 'podcast-search-error')
     }
   })

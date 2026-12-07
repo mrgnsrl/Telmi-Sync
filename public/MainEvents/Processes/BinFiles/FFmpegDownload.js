@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import { downloadFile } from '../../Helpers/Request.js'
 import { getBinPath } from '../Helpers/AppPaths.js'
 import { rmFile } from '../../Helpers/Files.js'
@@ -44,7 +45,7 @@ function main () {
         (error) => {
 
           if (error) {
-            process.stderr.write(error.toString())
+            fail(error)
             return
           }
 

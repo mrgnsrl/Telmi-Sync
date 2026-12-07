@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import fs from 'fs'
 import path from 'path'
 import {piperTTS} from '../BinFiles/PiperTTSCommand.js'
@@ -27,4 +28,4 @@ const main = async () => {
   process.stdout.write('success')
 }
 
-main().catch((e) => process.stderr.write(String(e)))
+main().catch((e) => fail(e))

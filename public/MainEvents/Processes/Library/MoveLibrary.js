@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import fs from 'fs'
 import path from 'path'
 import {getProcessParams} from '../Helpers/ProcessParams.js'
@@ -28,5 +29,5 @@ const main = () => {
 try {
   main()
 } catch (e) {
-  process.stderr.write(e && e.message ? e.message : String(e))
+  fail(e)
 }

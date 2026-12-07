@@ -23,16 +23,21 @@ const
     return new Promise((resolve, reject) => {
       try {
         const stream = spawnEject(drive)
+        let output = ''
+        stream.stderr.on('data', (d) => {
+          output = (output + d.toString()).slice(-300)
+        })
+        stream.on('error', (e) => reject(e))
         stream.on('close', (code) => {
           if (code === 0) {
             resolve()
           } else {
-            reject()
+            // usually a file still open on the SD card
+            reject(new Error('eject-failed : ' + (output.trim().split('\n').pop() || 'exit code ' + code)))
           }
         })
       } catch (e) {
-        process.stdout.write('*' + e.toString() + '*0*1*')
-        reject()
+        reject(e)
       }
     })
   }

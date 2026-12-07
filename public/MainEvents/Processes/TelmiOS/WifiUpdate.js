@@ -1,3 +1,5 @@
+import {fail} from '../Helpers/ProcessGuard.js'
+import {wifiFailure} from '../../Helpers/ErrorMessages.js'
 import * as path from 'path'
 import {getProcessParams} from '../Helpers/ProcessParams.js'
 import {initTmpPath} from '../Helpers/AppPaths.js'
@@ -38,7 +40,7 @@ async function main(host, token) {
   process.stdout.write('*zip-extract*0*1*')
   unpack(zipPath, extractDir, async (error) => {
     if (error) {
-      return process.stderr.write(error.toString())
+      return fail(error)
     }
     try {
       await sendTelmiOSUpdate(
@@ -49,7 +51,7 @@ async function main(host, token) {
       rmDirectory(tmpDir)
       process.stdout.write('success')
     } catch (e) {
-      process.stderr.write(e.status === 401 ? 'wifi-bad-code' : (e.status ? e.message : 'wifi-unreachable'))
+      process.stderr.write(wifiFailure(e))
     }
   })
 }

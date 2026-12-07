@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import {getProcessParams} from '../Helpers/ProcessParams.js'
 import {pack} from '../BinFiles/7zipCommands.js'
 
@@ -8,7 +9,7 @@ function main(filepath, storyPath) {
     filepath,
     (e) => {
       if (e) {
-        process.stderr.write(e.toString())
+        fail(e)
       } else {
         process.stdout.write('success')
       }

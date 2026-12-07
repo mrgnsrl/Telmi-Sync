@@ -5,6 +5,7 @@ import * as fs from 'fs'
 import {getElectronAppPath, getTmpPath} from '../Helpers/AppPaths.js'
 import {rmDirectory} from '../Helpers/Files.js'
 import {logger} from '../Helpers/Logs.js'
+import {formatError, isOnlyNodeWarning} from '../Helpers/ErrorMessages.js'
 
 const log = logger('process')
 
@@ -18,7 +19,25 @@ function runProcess(mainWindow, jsFile, arrayParams, onSuccess, onProgress, onEr
       {stdio: 'pipe'}
     )
 
-  const name = jsFile.replace(/\\/g, '/'), started = Date.now()
+  const name = jsFile.replace(/\\/g, '/'), started = Date.now(), elapsed = () => Math.round((Date.now() - started) / 1000) + ' s'
+  // how the task ended: a process killed by its caller (cancel) is not a crash
+  let succeeded = false, failed = false, killedByCaller = false
+  const kill = taskProcess.kill.bind(taskProcess)
+  taskProcess.kill = (...args) => {
+    if (!succeeded && !failed) {
+      killedByCaller = true
+    }
+    return kill(...args)
+  }
+  const reportFailure = (message) => {
+    if (succeeded || failed) {
+      return
+    }
+    failed = true
+    log.error(name + ' failed after ' + elapsed() + ': ' + message)
+    kill()
+    onError(message)
+  }
   log.info(name + ' started', arrayParams.map((p) => String(p).length > 120 ? String(p).slice(0, 120) + '…' : String(p)).join(' | '))
 
   taskProcess.stdout.on('data', (data) => {
@@ -30,12 +49,15 @@ function runProcess(mainWindow, jsFile, arrayParams, onSuccess, onProgress, onEr
     )
 
     if (progress[progress.length - 1] === 'success') {
-      taskProcess.kill()
+      if (succeeded || failed) {
+        return
+      }
+      succeeded = true
+      kill()
       onSuccess()
     } else {
       if (progress.length < 5) {
-        taskProcess.kill()
-        onError()
+        reportFailure(formatError(data.toString().trim() || 'unexpected-output'))
       } else {
         if (progress[progress.length - 4] !== 'error-warning') {
           onProgress(progress[progress.length - 4], progress[progress.length - 3], progress[progress.length - 2])
@@ -44,12 +66,24 @@ function runProcess(mainWindow, jsFile, arrayParams, onSuccess, onProgress, onEr
     }
   })
 
+  // anything on stderr ends the task, written in the journal as one clean line ("key : detail")
   taskProcess.stderr.on('data', (data) => {
-    console.log('RunProcess Error : ', data.toString())
-    log.error(name + ' error:', data.toString().trim())
-    taskProcess.kill()
-    onError(data.toString())
+    const text = data.toString()
+    console.log('RunProcess Error : ', text)
+    if (isOnlyNodeWarning(text)) {
+      // "(node:123) DeprecationWarning…": not an error, it used to stop the task
+      log.warn(name + ' warning: ' + text.replace(/\s+/g, ' ').trim().slice(0, 300))
+      return
+    }
+    if (failed || succeeded) {
+      log.warn(name + ' more output after its end: ' + formatError(text))
+      return
+    }
+    reportFailure(formatError(text))
   })
+
+  // fatal error of the process itself (V8 out of memory...)
+  taskProcess.on('error', (type, location) => reportFailure('process-crashed : ' + (type || 'fatal error') + (location ? ' at ' + location : '')))
 
   // Temporary folders named after the process (<name>-<pid>, e.g. store-builder-1234) are removed once it ends,
   // also when it failed or was cancelled: downloaded episodes used to pile up there until the disk was full.
@@ -59,7 +93,14 @@ function runProcess(mainWindow, jsFile, arrayParams, onSuccess, onProgress, onEr
   })
   taskProcess.once('exit', (code) => {
     console.log('exit', code)
-    log.info(name + ' ended (code ' + code + ', ' + Math.round((Date.now() - started) / 1000) + ' s)')
+    if (!succeeded && !failed && !killedByCaller && code !== 0) {
+      // crashed without a word (out of memory, killed by the system, native crash)
+      reportFailure('process-crashed : exit code ' + code)
+    } else if (killedByCaller && !succeeded && !failed) {
+      log.info(name + ' cancelled after ' + elapsed())
+    } else {
+      log.info(name + ' ended (' + (succeeded ? 'success' : (failed ? 'failure' : 'code ' + code)) + ', ' + elapsed() + ')')
+    }
     if (pid) {
       try {
         fs.readdirSync(getTmpPath())

@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import { getProcessParams } from '../Helpers/ProcessParams.js'
 import { downloadFile, requestJson } from '../../Helpers/Request.js'
 import { parseTelmiOSAutorun } from '../../Helpers/InfFiles.js'
@@ -46,7 +47,7 @@ async function main (drive) {
         drive,
         (error) => {
           if (error) {
-            process.stderr.write(error.toString())
+            fail(error)
             return
           }
           process.stdout.write('*zip-extract*1*1*')
@@ -64,5 +65,5 @@ const _params_ = getProcessParams()
 if (_params_.length === 0) {
   process.stderr.write('telmios-not-found')
 } else {
-  main(_params_[0]).catch((e) => process.stderr.write(e.toString()))
+  main(_params_[0]).catch((e) => fail(e))
 }

@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import {getProcessParams} from '../Helpers/ProcessParams.js'
 import {piperTTS} from '../BinFiles/PiperTTSCommand.js'
 import {getTelmiSyncParams} from '../Helpers/TelmiSyncParams.js'
@@ -12,7 +13,7 @@ function main(jsonPath) {
       process.stdout.write('*converting-audio*1*1*')
       process.stdout.write('success')
     })
-    .catch((e) => process.stderr.write(e.toString()))
+    .catch((e) => fail(e))
 }
 
 const _params_ = getProcessParams()

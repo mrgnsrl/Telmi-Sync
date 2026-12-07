@@ -1,3 +1,4 @@
+import {fail, tolerateRejections} from '../Helpers/ProcessGuard.js'
 import fs from 'fs'
 import path from 'path'
 import {getProcessParams} from '../Helpers/ProcessParams.js'
@@ -13,12 +14,13 @@ import {createPathDirectories, rmDirectory} from '../../Helpers/Files.js'
 import {downloadFile} from '../../Helpers/Request.js'
 import {stripHtmlTags} from '../../Helpers/Strings.js'
 import {logger} from '../../Helpers/Logs.js'
+import {formatError} from '../../Helpers/ErrorMessages.js'
 
 const log = logger('store-build')
 
 // A rejected promise nobody caught is written in the journal only: on stderr it made the whole task fail
 // ("unexpected-error") while the build carried on and would have succeeded (a single bad episode picture did it).
-process.on('unhandledRejection', (e) => log.warn('unhandled rejection', e && e.stack ? e.stack : String(e)))
+tolerateRejections()
 
 // ...but a build that no longer moves is reported instead of waiting forever (no progress for 30 minutes)
 const STALL_DELAY = 30 * 60 * 1000
@@ -26,8 +28,7 @@ let stallTimer = null
 const armStallTimer = () => {
   clearTimeout(stallTimer)
   stallTimer = setTimeout(() => {
-    log.error('build stalled')
-    process.stderr.write('build-stalled')
+    fail('build-stalled')
   }, STALL_DELAY)
   stallTimer.unref()
 }
@@ -53,7 +54,7 @@ const
 
     piperTTS(jsonPath, params.piper.voice, params.piper.speaker)
       .then(() => callback(index, txtToWav))
-      .catch((e) => process.stderr.write(e.toString()))
+      .catch((e) => fail(e))
   },
 
   downloadImage = (srcImages, dstImages, errorDownload, index, countFiles, callback, i) => {
@@ -92,7 +93,9 @@ const
         callback,
         i + 1
       ))
-      .catch(() => downloadImage(
+      .catch((e) => {
+        log.warn('picture not downloaded: ' + (srcImages[i].title || 'main picture') + ' — ' + formatError(e))
+        return downloadImage(
         srcImages,
         dstImages,
         [...errorDownload, srcImages[i]],
@@ -100,7 +103,7 @@ const
         countFiles,
         callback,
         i + 1
-      ))
+      )})
   },
 
   downloadImages = (srcImages, index, countFiles, callback) => {
@@ -113,7 +116,7 @@ const
     if (!Array.isArray(failures) || !failures.length) {
       return Promise.resolve()
     }
-    log.warn(failures.length + ' picture(s) not converted', failures.slice(0, 3).map((f) => f.error).join(' | '))
+    log.warn(failures.length + ' picture(s) unreadable, podcast cover used instead: ' + formatError(failures[0].error))
     const sources = [...new Set(srcImagesMain)].filter((src) => typeof src === 'string' && !failures.some((f) => f.src === src))
     return failures.reduce(
       (p, f) => p.then(() => sources.reduce(
@@ -174,7 +177,8 @@ const
       urls = [...new Set(srcAudios.map((a) => a.download))],
       byUrl = new Map(srcAudios.map((a) => [a.download, a])),
       dstAudios = {},
-      errorDownload = []
+      errorDownload = [],
+      reasons = []
     let next = 0, done = 0, n = 0
     if (!urls.length) {
       return callback(index, dstAudios, errorDownload)
@@ -191,8 +195,11 @@ const
         .then(() => {
           dstAudios[url] = dst + '.mp3'
         })
-        .catch(() => {
-          errorDownload.push(byUrl.get(url))
+        .catch((e) => {
+          const episode = byUrl.get(url), reason = formatError(e)
+          log.warn('episode not downloaded or converted: ' + (episode.title || url) + ' — ' + reason)
+          errorDownload.push(episode) // same object: filterAudioList removes it by identity
+          reasons.push(reason)
         })
         .finally(() => {
           fs.rmSync(dst, {force: true})
@@ -201,7 +208,7 @@ const
           process.stdout.write('*downloading-files*' + (index++) + '*' + countFiles + '*')
           if (++done === urls.length) {
             index += srcAudios.length - urls.length // duplicates count as done
-            return callback(index, dstAudios, errorDownload)
+            return callback(index, dstAudios, errorDownload, reasons)
           }
           start()
         })
@@ -463,27 +470,33 @@ function main(jsonPath) {
           countFiles,
           (index, srcLocalImage, errorDownloadImage) => {
 
-            if (!Object.values(srcLocalImage).length) {
-              return process.stderr.write('error-download-images')
+            // an episode whose picture could not be downloaded keeps the podcast cover (it was removed from the pack)
+            const fallbackImage = Object.values(srcLocalImageMain)[0] || Object.values(srcLocalImage)[0]
+            if (fallbackImage === undefined) {
+              return fail('error-download-images', 'no picture could be downloaded (cover included)')
             }
+            errorDownloadImage.forEach((v) => {
+              srcLocalImage[v.image] = fallbackImage
+            })
 
             const
-              filteredAudioList = errorDownloadImage.length ? filterAudioList(audioList, errorDownloadImage) : audioList,
+              filteredAudioList = audioList,
               flatAudioList = audioListToFlatArray(filteredAudioList),
               srcImagesMain = imagesMain.map((v) => srcLocalImageMain[v.image] !== undefined ? srcLocalImageMain[v.image] : Object.values(srcLocalImage)[0])
 
-            if (errorDownloadImage.length) {
-              metadata.description += '\n\nDOWNLOAD IMAGE ERROR :\n' + errorDownloadImage.map((v) => v.title + ' : ' + v.image).join('\n')
-            }
 
             downloadAudios(
               flatAudioList.audio,
               index,
               countFiles,
-              (index, srcLocalAudio, errorDownloadAudio) => {
+              (index, srcLocalAudio, errorDownloadAudio, downloadReasons = []) => {
 
                 if (!Object.values(srcLocalAudio).length) {
-                  return process.stderr.write('error-download-audio')
+                  // the reason of the first episode says it all (no internet, server refusing, disk full...)
+                  return fail('error-download-audio', downloadReasons[0] || 'no episode')
+                }
+                if (errorDownloadAudio.length) {
+                  log.warn(errorDownloadAudio.length + ' episode(s) left out of ' + metadata.title)
                 }
 
                 if (errorDownloadAudio.length) {
@@ -611,19 +624,13 @@ function main(jsonPath) {
                               rmDirectory(tmpFolder)
                               process.stdout.write('success')
                             })
-                            .catch((e) => {
-                              log.error('pack not written', metadata.title, e)
-                              process.stderr.write('file-not-found : ' + (e && e.message ? e.message : String(e)))
-                            })
+                            .catch((e) => fail(e, 'pack not written'))
                         },
                         false,
                         false
                       )
                     }
-                  )).catch((e) => {
-                    log.error('build stopped', metadata.title, e)
-                    process.stderr.write(e && e.message ? e.message : String(e))
-                  })
+                  )).catch((e) => fail(e))
                 )
               }
             )
@@ -632,14 +639,14 @@ function main(jsonPath) {
       }
     )
   } catch (e) {
-    process.stderr.write(e.toString())
+    fail(e)
   }
 }
 
 const _params_ = getProcessParams()
 
 if (_params_.length === 0) {
-  process.stderr.write('no-file')
+  fail('no-file')
 } else {
   main(_params_.shift())
 }

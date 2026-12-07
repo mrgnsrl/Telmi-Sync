@@ -7,7 +7,20 @@ function LocaleProvider ({children}) {
   const
     [lang, setLang] = useState('fr'),
     getLocale = useCallback(
-      (string, ...args) => (locales[lang] !== undefined && locales[lang][string]) ? printf(locales[lang][string], ...args) : string,
+      (string, ...args) => {
+        const dict = locales[lang]
+        if (dict !== undefined && dict[string]) {
+          return printf(dict[string], ...args)
+        }
+        // error messages "key : detail" (Helpers/ErrorMessages.js): each known key translated, the detail kept
+        if (dict !== undefined && typeof string === 'string' && string.includes(' : ')) {
+          const parts = string.split(' : ')
+          if (dict[parts[0]]) {
+            return parts.map((p) => dict[p] ? dict[p] : p).join(' : ')
+          }
+        }
+        return string
+      },
       [lang]
     )
 

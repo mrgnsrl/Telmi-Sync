@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import * as fs from 'fs'
 import * as path from 'path'
 import { createPathDirectories, isDirectory, recursiveCountFiles, rmDirectory } from '../../Helpers/Files.js'
@@ -153,7 +154,7 @@ function convertFolderSTUdio (srcPath, storyName) {
       )
     )
   } catch (e) {
-    process.stderr.write(e.toString())
+    fail(e)
     process.stderr.write('story-studio-format-invalid')
   }
 }

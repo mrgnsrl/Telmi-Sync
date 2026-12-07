@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import fs from 'fs'
 import path from 'path'
 import {getProcessParams} from '../Helpers/ProcessParams.js'
@@ -319,7 +320,7 @@ function main(jsonPath) {
       )
     )
   } catch (e) {
-    process.stderr.write(e.toString())
+    fail(e)
   }
 }
 

@@ -1,3 +1,4 @@
+import '../Helpers/ProcessGuard.js'
 import fs from 'fs'
 import {getProcessParams} from '../Helpers/ProcessParams.js'
 import {getAudioInfos} from '../BinFiles/FFmpegCommand.js'

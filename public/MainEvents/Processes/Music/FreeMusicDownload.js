@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import * as fs from 'fs'
 import * as path from 'path'
 import {getProcessParams} from '../Helpers/ProcessParams.js'
@@ -6,8 +7,11 @@ import {downloadFile} from '../../Helpers/Request.js'
 import {convertAudio} from '../Import/Helpers/AudioFile.js'
 import {convertMusicImage} from '../Import/Helpers/ImageFile.js'
 import {musicObjectToName} from '../../Helpers/Music.js'
+import {formatError} from '../../Helpers/ErrorMessages.js'
+import {logger} from '../../Helpers/Logs.js'
 
-process.on('unhandledRejection', (e) => process.stderr.write(e && e.message ? e.message : 'unexpected-error'))
+const log = logger('free-music')
+
 
 // Free tracks -> music library: Artist_Album_NN_Title.mp3 + .png. The cover is written first and the MP3 moved in
 // complete (the music list removes an MP3 without its cover).
@@ -58,7 +62,9 @@ const main = async (jsonPath) => {
       }
     } catch (e) {
       fs.rmSync(png, {force: true})
-      failures.push((t.title || '?') + ' : ' + (e && e.message ? e.message : 'download failed'))
+      const reason = formatError(e)
+      log.warn('track not downloaded: ' + (t.title || '?') + ' — ' + reason)
+      failures.push((t.title || '?') + ' (' + reason + ')')
     }
   }
   fs.rmSync(tmp, {recursive: true, force: true})
@@ -73,5 +79,5 @@ const params = getProcessParams()
 if (!params.length) {
   process.stderr.write('no-file')
 } else {
-  main(params[0]).catch((e) => process.stderr.write(e && e.message ? e.message : 'unexpected-error'))
+  main(params[0]).catch((e) => fail(e))
 }

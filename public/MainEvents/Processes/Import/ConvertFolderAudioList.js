@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import fs from 'fs'
 import path from 'path'
 import {findAgeInStoryName, generateDirNameStory} from '../../Helpers/Stories.js'
@@ -183,16 +184,16 @@ function convertFolderAudioList(srcPath, storyName) {
                   fs.writeFileSync(path.join(dstPath, 'notes.json'), JSON.stringify(notes))
                   process.stdout.write('success')
                 })
-                .catch((e) => process.stderr.write(e.toString()))
+                .catch((e) => fail(e))
             },
             false,
             false
           )
         )
-        .catch((e) => process.stderr.write(e.toString()))
+        .catch((e) => fail(e))
     )
   } catch (e) {
-    process.stderr.write(e.toString())
+    fail(e)
   }
 }
 

@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import {getProcessParams} from '../Helpers/ProcessParams.js'
 import fs from 'fs'
 import path from 'path'
@@ -53,7 +54,7 @@ const
           path.join(dstPath, 'audios', 'question.mp3')
         ]
       ))
-      .catch((e) => process.stderr.write(e.toString()))
+      .catch((e) => fail(e))
   }
 
 
@@ -218,7 +219,7 @@ function main(jsonPath) {
         )
       )
     ))
-    .catch((e) => process.stderr.write(e.toString()))
+    .catch((e) => fail(e))
 }
 
 const _params_ = getProcessParams()

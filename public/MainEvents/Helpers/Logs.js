@@ -2,6 +2,7 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import * as util from 'util'
+import {formatError, whereOf} from './ErrorMessages.js'
 
 // Journal of Telmi Sync (main process): ~/.telmi/logs/telmi-sync.log, readable in the settings.
 // One line per event: "2026-12-06 08:40:12 [level] [scope] message". Kept under 2 MB (+ one previous file).
@@ -15,7 +16,12 @@ const
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
       pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds())
   },
-  format = (args) => args.map((a) => typeof a === 'string' ? a : (a instanceof Error ? (a.stack || a.message) : util.inspect(a, {depth: 3, breakLength: Infinity}))).join(' ')
+  // an Error is written as one clean line ("key : detail (at File.js:12)"), not as its whole stack
+  formatErrorLine = (e) => {
+    const where = whereOf(e)
+    return formatError(e) + (where ? ' (at ' + where + ')' : '')
+  },
+  format = (args) => args.map((a) => typeof a === 'string' ? a : (a instanceof Error ? formatErrorLine(a) : util.inspect(a, {depth: 3, breakLength: Infinity}))).join(' ')
 
 let written = 0
 

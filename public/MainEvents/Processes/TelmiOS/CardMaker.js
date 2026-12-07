@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import sudo from '@expo/sudo-prompt'
 import fs from 'fs'
 import path from 'path'
@@ -43,11 +44,11 @@ async function main(drive) {
     {name: 'Telmi Sync'},
     async function (error, stdout, stderr) {
       if (error) {
-        process.stderr.write(error.toString())
+        fail(error)
         return
       }
       if (stderr) {
-        process.stderr.write(stderr)
+        fail(stderr)
         return
       }
 
@@ -76,7 +77,7 @@ async function main(drive) {
             drive,
             (error) => {
               if (error) {
-                process.stderr.write(error.toString())
+                fail(error)
                 return
               }
               process.stdout.write('success')
@@ -95,5 +96,5 @@ const _params_ = getProcessParams()
 if (_params_.length === 0) {
   process.stderr.write('device-not-found')
 } else {
-  main(_params_[0]).catch((e) => process.stderr.write(e.toString()))
+  main(_params_[0]).catch((e) => fail(e))
 }

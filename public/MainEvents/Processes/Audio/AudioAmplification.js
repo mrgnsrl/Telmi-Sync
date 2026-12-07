@@ -1,3 +1,4 @@
+import '../Helpers/ProcessGuard.js'
 import {getProcessParams} from '../Helpers/ProcessParams.js'
 import {audioAmplify} from '../BinFiles/FFmpegCommand.js'
 

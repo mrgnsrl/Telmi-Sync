@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import {initTmpPath} from '../Helpers/AppPaths.js'
 import convertFolder from './ConvertFolder.js'
 import * as path from 'path'
@@ -95,7 +96,7 @@ function convertZip(zipPath) {
     zipPath,
     (error, result) => {
       if (error) {
-        process.stderr.write(error.toString())
+        fail(error)
         return
       }
       const [storyFormat, storyDir] = findDirectory(result)
@@ -115,7 +116,7 @@ function convertZip(zipPath) {
         tmpPath,
         (error) => {
           if (error) {
-            process.stderr.write(error.toString())
+            fail(error)
             return
           }
 

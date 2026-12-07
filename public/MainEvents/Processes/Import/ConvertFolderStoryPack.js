@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import path from 'path'
 import fs from 'fs'
 import {findAgeInStoryName, generateDirNameStory} from '../../Helpers/Stories.js'
@@ -133,7 +134,7 @@ const
 
     piperTTS(jsonPath, params.piper.voice, params.piper.speaker)
       .then(() => callback(srcAudio.map((audio) => txtToWav[audio] !== undefined ? txtToWav[audio] : audio)))
-      .catch((e) => process.stderr.write(e.toString()))
+      .catch((e) => fail(e))
   }
 
 function convertFolderStoryPack(srcPath, storyName) {
@@ -235,7 +236,7 @@ function convertFolderStoryPack(srcPath, storyName) {
       )
     )
   } catch (e) {
-    process.stderr.write(e.toString())
+    fail(e)
   }
 }
 

@@ -1,4 +1,5 @@
 import {ipcMain} from 'electron'
+import {wifiFailure} from './Helpers/ErrorMessages.js'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
@@ -214,7 +215,7 @@ function mainEventTelmiWifi(mainWindow) {
             }
             mainWindow.webContents.send('wifi-autosync-done', c.host, story.title, null)
           } catch (e) {
-            log.error('Automatic update of ' + (c.name || c.host) + ' failed for ' + story.title, e && e.message)
+            log.error('Automatic update of ' + (c.name || c.host) + ' failed for ' + story.title + ': ' + wifiFailure(e))
             mainWindow.webContents.send('wifi-autosync-done', c.host, story.title, errorOf(c, e))
             break
           }
@@ -425,7 +426,7 @@ function mainEventTelmiWifi(mainWindow) {
       log.info(channel + ' done on ' + (c.name || host))
       mainWindow.webContents.send('wifi-console-action-done', host, channel, null)
     } catch (e) {
-      log.error(channel + ' failed on ' + host, e && (e.status || '') + ' ' + (e && e.message))
+      log.error(channel + ' failed on ' + host + ': ' + wifiFailure(e))
       mainWindow.webContents.send('wifi-console-action-done', host, channel, errorOf(c, e))
     }
     sendConsoles()

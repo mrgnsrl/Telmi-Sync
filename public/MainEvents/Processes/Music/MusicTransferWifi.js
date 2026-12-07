@@ -1,3 +1,5 @@
+import '../Helpers/ProcessGuard.js'
+import {wifiFailure} from '../../Helpers/ErrorMessages.js'
 import {getProcessParams} from '../Helpers/ProcessParams.js'
 import {parseHost, transferMusic} from '../../Helpers/TelmiRemote.js'
 
@@ -12,7 +14,7 @@ async function main(host, token, id, mp3Path, pngPath) {
     await transferMusic({...parsed, token}, id, mp3Path, pngPath)
     process.stdout.write('success')
   } catch (e) {
-    process.stderr.write(e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable')
+    process.stderr.write(wifiFailure(e))
   }
 }
 

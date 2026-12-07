@@ -1,4 +1,5 @@
 import {ipcMain} from 'electron'
+import {formatError} from './Helpers/ErrorMessages.js'
 import * as fs from 'fs'
 import {getStoresPath, initTmpPath, getTmpPath} from './Helpers/AppPaths.js'
 import {requestJsonOrXml} from './Helpers/Request.js'
@@ -310,11 +311,11 @@ function mainEventStores(mainWindow) {
         if (failure !== null) {
           const attempt = story.attempt || 1
           if (!downloadCancelled && attempt < MAX_ATTEMPTS) {
-            log.warn('Download failed, retrying (' + attempt + '/' + MAX_ATTEMPTS + '): ' + story.title, failure)
+            log.warn('Download failed, retrying (' + attempt + '/' + MAX_ATTEMPTS + '): ' + story.title + ' — ' + failure)
             downloadQueue.push({...story, attempt: attempt + 1})
             return setTimeout(runDownload, RETRY_DELAY)
           }
-          log.error('Download failed after ' + attempt + ' attempt(s): ' + story.title, failure)
+          log.error('Download failed after ' + attempt + ' attempt(s): ' + story.title + ' — ' + failure)
           downloadFailed.push({...story, attempt: 1, error: failure})
           notify('store-download-error', story.title, failure)
         }
@@ -389,7 +390,7 @@ function mainEventStores(mainWindow) {
           if (!buildCancelled && attempt < MAX_ATTEMPTS) {
             return setTimeout(() => runBuild(audioList, attempt + 1), RETRY_DELAY)
           }
-          log.error('Pack build failed: ' + audioList.title, failure)
+          log.error('Pack build failed: ' + audioList.title + ' — ' + failure)
           buildFailed = {...audioList, error: failure}
           notify('store-build-error', audioList.title, failure)
         }
@@ -540,11 +541,11 @@ function mainEventStores(mainWindow) {
         }
         if (failure !== null) {
           if (!seasonCancelled && attempt < MAX_ATTEMPTS) {
-            log.warn('Season pack failed, retrying (' + attempt + '/' + MAX_ATTEMPTS + '): ' + audioList.title, failure)
+            log.warn('Season pack failed, retrying (' + attempt + '/' + MAX_ATTEMPTS + '): ' + audioList.title + ' — ' + failure)
             queue.push({...planItem, attempt: attempt + 1})
             return setTimeout(() => runSeasonBuild(storeUrl, storeInfo, queue, options, auto, onDone), RETRY_DELAY)
           }
-          log.error('Season pack failed after ' + attempt + ' attempt(s): ' + audioList.title, failure)
+          log.error('Season pack failed after ' + attempt + ' attempt(s): ' + audioList.title + ' — ' + failure)
           seasonFailed.push({storeUrl, storeInfo, planItem: {...planItem, attempt: 1}, options, title: audioList.title, error: failure})
           notify('season-packs-build-error', audioList.title, failure)
         }
@@ -605,7 +606,7 @@ function mainEventStores(mainWindow) {
             writeFollows({...readFollows(), [storeUrl]: {...follow, checkedAt: Date.now()}})
           }
         } catch (e) {
-          log.warn('Automatic download: feed unreachable ' + storeUrl, e && e.message)
+          log.warn('Automatic download: feed unreachable ' + storeUrl + ': ' + formatError(e))
         }
       }
     } finally {

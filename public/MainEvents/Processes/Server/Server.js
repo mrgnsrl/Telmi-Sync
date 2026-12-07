@@ -1,3 +1,4 @@
+import {fail} from '../Helpers/ProcessGuard.js'
 import * as http from 'http'
 import * as path from 'path'
 import * as fs from 'fs'
@@ -181,14 +182,14 @@ function main() {
   server.listen(PORT, () => {
     const localIPs = getLocalIP()
     if (!localIPs.length) {
-      process.stderr.write('No local ip found.')
+      process.stderr.write('network-offline : no local IP address found')
       return
     }
     process.stdout.write('*server-launched*' + localIPs.join('|') + '**')
   })
 
   server.on('error', (err) => {
-    process.stderr.write(err.toString())
+    fail(err)
   })
 }
 

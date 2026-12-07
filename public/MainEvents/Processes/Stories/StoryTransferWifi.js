@@ -1,3 +1,5 @@
+import '../Helpers/ProcessGuard.js'
+import {wifiFailure} from '../../Helpers/ErrorMessages.js'
 import {getProcessParams} from '../Helpers/ProcessParams.js'
 import {parseHost, transferStory} from '../../Helpers/TelmiRemote.js'
 
@@ -15,7 +17,7 @@ async function main(host, token, srcStoryPath) {
     )
     process.stdout.write('success')
   } catch (e) {
-    process.stderr.write(e.status === 401 ? 'wifi-bad-code' : 'wifi-unreachable')
+    process.stderr.write(wifiFailure(e))
   }
 }
 

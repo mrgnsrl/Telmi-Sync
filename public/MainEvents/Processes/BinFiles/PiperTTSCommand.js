@@ -50,12 +50,12 @@ const
         getPiperTTSCommand() + ' "' + pathJson + '" | "' + getPiperTTSFilePath() + '" --quiet --model "' + getPiperTTSVoicePath(voiceName) + '" --speaker ' + voiceSpeaker + ' --json-input',
         (error, stdout, stderr) => {
           if (error) {
-            reject(error.toString())
+            reject(new Error('tts-failed : ' + (stderr ? stderr.toString().trim().split('\n').pop() : error.message)))
             return;
           }
 
           if (stderr) {
-            reject(stderr.toString())
+            reject(new Error('tts-failed : ' + stderr.toString().trim().split('\n').pop()))
             return;
           }
 
