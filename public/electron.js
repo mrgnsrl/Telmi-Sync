@@ -21,18 +21,22 @@ import mainEventAudio from './MainEvents/Audio.js'
 import mainEventFileManager from './MainEvents/FilesManager.js'
 import mainEventTableState from './MainEvents/TableState.js'
 import mainEventLibrary from './MainEvents/Library.js'
+import {logger} from './MainEvents/Helpers/Logs.js'
 
 // Network hiccups (box restarting, Wi-Fi lost, server closing the connection) must never show a crash dialog:
 // the request that failed is retried later. Any other unexpected error is still shown.
 const NETWORK_ERRORS = ['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'ECONNABORTED', 'ENETDOWN']
+const log = logger('app')
 process.on('uncaughtException', (e) => {
   if (e && NETWORK_ERRORS.includes(e.code)) {
-    console.log('Network error ignored: ' + e.message)
+    log.warn('Network error ignored:', e.message)
     return
   }
+  log.error('Uncaught exception:', e)
   dialog.showErrorBox('Telmi Sync', String(e && e.stack ? e.stack : e))
 })
-process.on('unhandledRejection', (e) => console.log('Unhandled rejection: ' + (e && e.message ? e.message : e)))
+process.on('unhandledRejection', (e) => log.warn('Unhandled rejection:', e && e.message ? e.message : String(e)))
+log.info('Telmi Sync ' + app.getVersion() + ' started (' + process.platform + ' ' + process.arch + ', Electron ' + process.versions.electron + ')')
 import mainEventServer from './MainEvents/Server.js'
 
 function createWindow() {

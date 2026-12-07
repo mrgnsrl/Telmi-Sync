@@ -9,6 +9,7 @@ import ButtonsContainer from '../../Components/Buttons/ButtonsContainer.js'
 import ButtonIconTextCheck from '../../Components/Buttons/IconsTexts/ButtonIconTextCheck.js'
 import ButtonIconTextXMark from '../../Components/Buttons/IconsTexts/ButtonIconTextXMark.js'
 import ModalElectronTaskVisualizer from '../../Components/Electron/Modal/ModalElectronTaskVisualizer.js'
+import ModalTelmiSyncLogs from './ModalTelmiSyncLogs.js'
 
 import styles from './LibraryLocation.module.scss'
 
@@ -77,6 +78,29 @@ function LibraryLocation() {
       }
     </div>
     <p className={styles.help}>{getLocale('library-help')}</p>
+
+    <h3 className={styles.title}>{getLocale('library-tmp')}</h3>
+    <p className={styles.path}>{location.tmpConfigured !== null && !location.tmpMissing ? location.tmpCurrent : getLocale('library-tmp-default') + ' (' + location.tmpCurrent + ')'}</p>
+    {location.tmpMissing && <p className={styles.warning}>{getLocale('library-missing', location.tmpConfigured)}</p>}
+    <div className={styles.buttons}>
+      <button className={styles.button} onClick={() => ipcRenderer.send('library-tmp-choose')}>{getLocale('library-choose')}</button>
+      {
+        location.tmpConfigured !== null &&
+        <button className={styles.buttonSecondary} onClick={() => ipcRenderer.send('library-tmp-reset')}>{getLocale('library-tmp-back')}</button>
+      }
+    </div>
+    <p className={styles.help}>{getLocale('library-tmp-help')}</p>
+
+    <h3 className={styles.title}>{getLocale('logs')}</h3>
+    <div className={styles.buttons}>
+      <button className={styles.button}
+              onClick={() => addModal((key) => {
+                const modal = <ModalTelmiSyncLogs key={key} onClose={() => rmModal(modal)}/>
+                return modal
+              })}>
+        {getLocale('logs-show')}
+      </button>
+    </div>
   </div>
 }
 

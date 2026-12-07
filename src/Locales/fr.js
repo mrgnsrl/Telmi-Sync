@@ -555,6 +555,18 @@ const fr = {
   'library-switch-only': 'Changer sans déplacer',
   'moving-library': 'Déplacement de la bibliothèque',
   'disk-full': 'Plus assez de place sur le disque (2 Go minimum) : libérez de la place ou déplacez la bibliothèque, puis relancez',
+  'library-tmp': 'Dossier des fichiers temporaires',
+  'library-tmp-default': 'Dans la bibliothèque',
+  'library-tmp-back': 'Remettre dans la bibliothèque',
+  'library-tmp-help': 'Les épisodes téléchargés et les packs en cours de création y passent avant d\'aller dans la bibliothèque (plusieurs centaines de Mo par pack). Choisissez un disque avec de la place.',
+  'logs': 'Journal de Telmi Sync',
+  'logs-show': 'Voir le journal',
+  'logs-refresh': 'Actualiser',
+  'logs-errors-only': 'Erreurs seulement',
+  'logs-copy': 'Copier',
+  'logs-open-folder': 'Ouvrir le dossier',
+  'logs-clear': 'Vider',
+  'logs-empty': 'Rien dans le journal.',
 }
 
 export default fr

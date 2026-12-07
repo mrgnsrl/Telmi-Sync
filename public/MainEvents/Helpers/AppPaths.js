@@ -12,6 +12,7 @@ const
   getTmpPath = appPaths.getTmpPath,
   getLibraryLocation = appPaths.getLibraryLocation,
   setLibraryLocation = appPaths.setLibraryLocation,
+  setTmpLocation = appPaths.setTmpLocation,
   getStoriesPath = appPaths.getStoriesPath,
   getMusicPath = appPaths.getMusicPath,
   getBinPath = appPaths.getBinPath,
@@ -20,4 +21,4 @@ const
   getElectronAppPath = () => appPath,
   getExtraResourcesPath = () => path.join(getElectronAppPath(), 'extraResources')
 
-export { initAppPaths, initTmpPath, getTmpPath, getLibraryLocation, setLibraryLocation, getStoriesPath, getMusicPath, getBinPath, getStoresPath, getParametersPath, getElectronAppPath, getExtraResourcesPath}
+export { initAppPaths, initTmpPath, getTmpPath, getLibraryLocation, setLibraryLocation, setTmpLocation, getStoriesPath, getMusicPath, getBinPath, getStoresPath, getParametersPath, getElectronAppPath, getExtraResourcesPath}

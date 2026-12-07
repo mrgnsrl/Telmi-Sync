@@ -17,45 +17,68 @@ function homePaths(homeLongPath) {
     PARAMETERS_PATH = path.join(homePath, '.telmi', 'parameters'),
     libraryFile = path.join(DEFAULT_ROOT, LIBRARY_FILE)
 
-  let cache = {mtime: -1, configured: null}
+  let cache = {mtime: -1, configured: null, tmp: null}
   const
-    configuredRoot = () => {
+    readConfig = () => {
       try {
         const mtime = fs.statSync(libraryFile).mtimeMs
         if (mtime !== cache.mtime) {
-          const p = JSON.parse(fs.readFileSync(libraryFile).toString('utf8')).path
-          cache = {mtime, configured: typeof p === 'string' && p !== '' ? p : null}
+          const data = JSON.parse(fs.readFileSync(libraryFile).toString('utf8'))
+          cache = {
+            mtime,
+            configured: typeof data.path === 'string' && data.path !== '' ? data.path : null,
+            tmp: typeof data.tmpPath === 'string' && data.tmpPath !== '' ? data.tmpPath : null
+          }
         }
       } catch (e) {
-        cache = {mtime: -1, configured: null}
+        cache = {mtime: -1, configured: null, tmp: null}
       }
-      return cache.configured
+      return cache
+    },
+    writeConfig = (changes) => {
+      const current = readConfig(), next = {path: current.configured, tmpPath: current.tmp, ...changes}
+      fs.mkdirSync(DEFAULT_ROOT, {recursive: true})
+      if (!next.path && !next.tmpPath) {
+        fs.rmSync(libraryFile, {force: true})
+      } else {
+        fs.writeFileSync(libraryFile, JSON.stringify({...(next.path ? {path: next.path} : {}), ...(next.tmpPath ? {tmpPath: next.tmpPath} : {})}))
+      }
+      cache = {mtime: -1, configured: null, tmp: null}
+    },
+    configuredRoot = () => readConfig().configured,
+    // temporary files of the downloads and builds: their own folder if chosen (and there), else in the library
+    tmpRoot = () => {
+      const tmp = readConfig().tmp
+      return tmp !== null && fs.existsSync(tmp) ? tmp : path.join(libraryRoot(), 'tmp')
     },
     libraryRoot = () => {
       const configured = configuredRoot()
       return configured !== null && fs.existsSync(configured) ? configured : DEFAULT_ROOT
     },
-    TMP = () => path.join(libraryRoot(), 'tmp'),
+    TMP = () => tmpRoot(),
     STORIES = () => path.join(libraryRoot(), 'stories'),
     MUSIC = () => path.join(libraryRoot(), 'music')
 
   return {
     // {current, default, configured, missing}: where the library is, and whether the chosen folder is missing
     getLibraryLocation: () => {
-      const configured = configuredRoot()
-      return {current: libraryRoot(), default: DEFAULT_ROOT, configured, missing: configured !== null && !fs.existsSync(configured)}
+      const {configured, tmp} = readConfig()
+      return {
+        current: libraryRoot(), default: DEFAULT_ROOT, configured, missing: configured !== null && !fs.existsSync(configured),
+        tmpCurrent: tmpRoot(), tmpConfigured: tmp, tmpMissing: tmp !== null && !fs.existsSync(tmp)
+      }
     },
 
     setLibraryLocation: (root) => {
-      fs.mkdirSync(DEFAULT_ROOT, {recursive: true})
-      if (root === null || root === DEFAULT_ROOT) {
-        fs.rmSync(libraryFile, {force: true})
-      } else {
-        fs.writeFileSync(libraryFile, JSON.stringify({path: root}))
-      }
-      cache = {mtime: -1, configured: null}
+      writeConfig({path: root === null || root === DEFAULT_ROOT ? null : root})
       createPathDirectories(STORIES())
       createPathDirectories(MUSIC())
+    },
+
+    // null: back in the library
+    setTmpLocation: (tmp) => {
+      writeConfig({tmpPath: tmp})
+      createPathDirectories(TMP())
     },
 
     initAppPaths: () => {

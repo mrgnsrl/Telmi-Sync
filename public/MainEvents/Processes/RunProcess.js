@@ -4,6 +4,9 @@ import * as path from 'path'
 import * as fs from 'fs'
 import {getElectronAppPath, getTmpPath} from '../Helpers/AppPaths.js'
 import {rmDirectory} from '../Helpers/Files.js'
+import {logger} from '../Helpers/Logs.js'
+
+const log = logger('process')
 
 const __dirname = url.fileURLToPath(new URL('.', import.meta.url))
 
@@ -14,6 +17,9 @@ function runProcess(mainWindow, jsFile, arrayParams, onSuccess, onProgress, onEr
       ['[electron-apppath]' + getElectronAppPath(), ...arrayParams.map(v => '[electron]' + v)],
       {stdio: 'pipe'}
     )
+
+  const name = jsFile.replace(/\\/g, '/'), started = Date.now()
+  log.info(name + ' started', arrayParams.map((p) => String(p).length > 120 ? String(p).slice(0, 120) + '…' : String(p)).join(' | '))
 
   taskProcess.stdout.on('data', (data) => {
     const progress = data.toString().split('*')
@@ -40,6 +46,7 @@ function runProcess(mainWindow, jsFile, arrayParams, onSuccess, onProgress, onEr
 
   taskProcess.stderr.on('data', (data) => {
     console.log('RunProcess Error : ', data.toString())
+    log.error(name + ' error:', data.toString().trim())
     taskProcess.kill()
     onError(data.toString())
   })
@@ -52,6 +59,7 @@ function runProcess(mainWindow, jsFile, arrayParams, onSuccess, onProgress, onEr
   })
   taskProcess.once('exit', (code) => {
     console.log('exit', code)
+    log.info(name + ' ended (code ' + code + ', ' + Math.round((Date.now() - started) / 1000) + ' s)')
     if (pid) {
       try {
         fs.readdirSync(getTmpPath())

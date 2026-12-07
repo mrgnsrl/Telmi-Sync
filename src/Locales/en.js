@@ -556,6 +556,18 @@ const en = {
   'library-switch-only': 'Change without moving',
   'moving-library': 'Moving the library',
   'disk-full': 'Not enough space left on the disk (2 GB minimum): free some space or move the library, then retry',
+  'library-tmp': 'Temporary files folder',
+  'library-tmp-default': 'In the library',
+  'library-tmp-back': 'Back in the library',
+  'library-tmp-help': 'Downloaded episodes and packs being built go there before reaching the library (several hundred MB per pack). Choose a disk with room.',
+  'logs': 'Telmi Sync log',
+  'logs-show': 'Show the log',
+  'logs-refresh': 'Refresh',
+  'logs-errors-only': 'Errors only',
+  'logs-copy': 'Copy',
+  'logs-open-folder': 'Open the folder',
+  'logs-clear': 'Clear',
+  'logs-empty': 'Nothing in the log.',
 }
 
 export default en

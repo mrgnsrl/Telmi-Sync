@@ -12,6 +12,9 @@ import {getClientId} from './Helpers/TelmiClient.js'
 import {getHolidays} from './Helpers/SchoolHolidays.js'
 import {readVoices} from './Helpers/ConsoleVoices.js'
 import {VOICES_VERSION} from './Helpers/ConsoleVoicesTexts.js'
+import {logger} from './Helpers/Logs.js'
+
+const log = logger('wifi')
 
 const CONSOLES_FILE = 'wifi-consoles.json'
 
@@ -211,6 +214,7 @@ function mainEventTelmiWifi(mainWindow) {
             }
             mainWindow.webContents.send('wifi-autosync-done', c.host, story.title, null)
           } catch (e) {
+            log.error('Automatic update of ' + (c.name || c.host) + ' failed for ' + story.title, e && e.message)
             mainWindow.webContents.send('wifi-autosync-done', c.host, story.title, errorOf(c, e))
             break
           }
@@ -400,6 +404,7 @@ function mainEventTelmiWifi(mainWindow) {
         ...readConsoles().filter((x) => x.host !== host),
         {...(existing || {host, token: ''}), name: (existing && existing.name) || info.name || host, credential}
       ])
+      log.info('Console paired: ' + host)
       mainWindow.webContents.send('wifi-console-pair-done', host, null)
       sendConsoles()
     } catch (e) {
@@ -417,8 +422,10 @@ function mainEventTelmiWifi(mainWindow) {
         throw new Error('not found')
       }
       await action(toRemote(c), ...args)
+      log.info(channel + ' done on ' + (c.name || host))
       mainWindow.webContents.send('wifi-console-action-done', host, channel, null)
     } catch (e) {
+      log.error(channel + ' failed on ' + host, e && (e.status || '') + ' ' + (e && e.message))
       mainWindow.webContents.send('wifi-console-action-done', host, channel, errorOf(c, e))
     }
     sendConsoles()
@@ -526,6 +533,7 @@ function mainEventTelmiWifi(mainWindow) {
         const moved = current.find((c) => f.id && c.consoleId === f.id) || (sameName.length === 1 && !found.some((x) => x.host === sameName[0].host) ? sameName[0] : undefined)
         if (moved !== undefined) {
           writeConsoles(current.map((c) => c.host === moved.host ? {...c, host: f.host, consoleId: f.id || c.consoleId} : c))
+          log.info('Console ' + (moved.name || moved.host) + ' found again at a new address: ' + f.host)
           changed = true
           continue
         }
@@ -535,6 +543,7 @@ function mainEventTelmiWifi(mainWindow) {
           writeConsoles([...readConsoles().filter((c) => c.host !== f.host), {
             host: f.host, token: p.token, name: f.name, consoleId: f.id || null, ...(p.credential ? {credential: p.credential} : {})
           }])
+          log.info('Console added (set up from its SD card): ' + f.name + ' at ' + f.host)
           changed = true
         } else {
           remaining.push(f)

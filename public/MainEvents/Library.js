@@ -1,7 +1,11 @@
-import {dialog, ipcMain} from 'electron'
+import {dialog, ipcMain, shell} from 'electron'
+import * as fs from 'fs'
 import * as path from 'path'
 import runProcess from './Processes/RunProcess.js'
-import {getLibraryLocation, setLibraryLocation} from './Helpers/AppPaths.js'
+import {getLibraryLocation, setLibraryLocation, setTmpLocation} from './Helpers/AppPaths.js'
+import {LOGS_DIR, clearLogs, logger, readLogs} from './Helpers/Logs.js'
+
+const log = logger('library')
 
 // Where the library is (stories, music, temporary files): chosen in the Telmi Sync settings.
 function mainEventLibrary(mainWindow) {
@@ -18,9 +22,35 @@ function mainEventLibrary(mainWindow) {
     mainWindow.webContents.send('library-location-chosen', result.canceled || !result.filePaths.length ? null : result.filePaths[0])
   })
 
+  // Folder of the temporary files (downloads, builds), e.g. on a disk with more room. null: back in the library.
+  ipcMain.on('library-tmp-choose', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {properties: ['openDirectory', 'createDirectory']})
+    if (!result.canceled && result.filePaths.length) {
+      setTmpLocation(result.filePaths[0])
+      log.info('Temporary folder moved to ' + result.filePaths[0])
+      mainWindow.webContents.send('library-location-data', getLibraryLocation())
+    }
+  })
+  ipcMain.on('library-tmp-reset', () => {
+    const old = getLibraryLocation().tmpCurrent
+    setTmpLocation(null)
+    fs.rmSync(path.join(old, 'store-builder'), {recursive: true, force: true})
+    log.info('Temporary folder back in the library')
+    mainWindow.webContents.send('library-location-data', getLibraryLocation())
+  })
+
+  // Journal of Telmi Sync, shown in the settings
+  ipcMain.on('logs-get', () => mainWindow.webContents.send('logs-data', readLogs()))
+  ipcMain.on('logs-clear', () => {
+    clearLogs()
+    mainWindow.webContents.send('logs-data', [])
+  })
+  ipcMain.on('logs-open-folder', () => shell.openPath(LOGS_DIR))
+
   // root: new folder (null = default place); move: bring the current stories and music along
   ipcMain.on('library-move', (event, root, move) => {
     const from = getLibraryLocation().current, to = root === null ? getLibraryLocation().default : root
+    log.info('Library location: ' + from + ' -> ' + to + (move ? ' (moving the content)' : ''))
     if (!move || path.resolve(from) === path.resolve(to)) {
       setLibraryLocation(root)
       mainWindow.webContents.send('library-move-task', '', '', 0, 0)

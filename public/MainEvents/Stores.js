@@ -11,6 +11,9 @@ import {getStoriesPath} from './Helpers/AppPaths.js'
 import {readStories} from './Helpers/Stories.js'
 import {getTelmiSyncParams} from './Helpers/TelmiSyncParams.js'
 import {isPodcastStore} from './Helpers/PodcastSources.js'
+import {logger} from './Helpers/Logs.js'
+
+const log = logger('downloads')
 
 const SEASON_PACKS_FILE = 'season-packs.json'
 // Podcasts followed automatically: their season packs are created and updated in the background,
@@ -297,6 +300,7 @@ function mainEventStores(mainWindow) {
     if (diskFull()) {
       // not enough space: everything waiting goes to the failed list ("Retry" once space is freed)
       downloadFailed.push(...downloadQueue.splice(0).map((st) => ({...st, attempt: 1, error: 'disk-full'})))
+      log.error('Disk almost full: downloads stopped')
       notify('store-download-error', '', 'disk-full')
       return runDownload()
     }
@@ -324,9 +328,11 @@ function mainEventStores(mainWindow) {
         if (failure !== null) {
           const attempt = story.attempt || 1
           if (!downloadCancelled && attempt < MAX_ATTEMPTS) {
+            log.warn('Download failed, retrying (' + attempt + '/' + MAX_ATTEMPTS + '): ' + story.title, failure)
             downloadQueue.push({...story, attempt: attempt + 1})
             return setTimeout(runDownload, RETRY_DELAY)
           }
+          log.error('Download failed after ' + attempt + ' attempt(s): ' + story.title, failure)
           downloadFailed.push({...story, attempt: 1, error: failure})
           notify('store-download-error', story.title, failure)
         }
@@ -397,6 +403,7 @@ function mainEventStores(mainWindow) {
           if (!buildCancelled && attempt < MAX_ATTEMPTS) {
             return setTimeout(() => runBuild(audioList, attempt + 1), RETRY_DELAY)
           }
+          log.error('Pack build failed: ' + audioList.title, failure)
           buildFailed = {...audioList, error: failure}
           notify('store-build-error', audioList.title, failure)
         }
@@ -503,6 +510,7 @@ function mainEventStores(mainWindow) {
       const stopped = [...queue.splice(0).map((it) => ({storeUrl, storeInfo, planItem: {...it, attempt: 1}, options, title: it.title})),
         ...seasonPending.splice(0).flatMap((j) => j.items.map((it) => ({storeUrl: j.storeUrl, storeInfo: j.storeInfo, planItem: {...it, attempt: 1}, options: j.options, title: it.title})))]
       seasonFailed.push(...stopped.map((f) => ({...f, error: 'disk-full'})))
+      log.error('Disk almost full: season packs stopped')
       notify('season-packs-build-error', '', 'disk-full')
       return runSeasonBuild(storeUrl, storeInfo, queue, options, auto, onDone)
     }
@@ -526,6 +534,7 @@ function mainEventStores(mainWindow) {
       path.join('Store', 'StoreBuild.js'),
       [pathJson],
       () => {
+        log.info('Season pack built: ' + audioList.title + ' (' + planItem.episodes.length + ' episodes)')
         writeSeasonPack(planItem.key, makeRecord(storeUrl, planItem, audioList))
         if (auto) {
           addAutoPack(audioList.uuid)
@@ -540,9 +549,11 @@ function mainEventStores(mainWindow) {
         rmFile(pathJson)
         if (failure !== null) {
           if (!seasonCancelled && attempt < MAX_ATTEMPTS) {
+            log.warn('Season pack failed, retrying (' + attempt + '/' + MAX_ATTEMPTS + '): ' + audioList.title, failure)
             queue.push({...planItem, attempt: attempt + 1})
             return setTimeout(() => runSeasonBuild(storeUrl, storeInfo, queue, options, auto, onDone), RETRY_DELAY)
           }
+          log.error('Season pack failed after ' + attempt + ' attempt(s): ' + audioList.title, failure)
           seasonFailed.push({storeUrl, storeInfo, planItem: {...planItem, attempt: 1}, options, title: audioList.title, error: failure})
           notify('season-packs-build-error', audioList.title, failure)
         }
@@ -596,13 +607,14 @@ function mainEventStores(mainWindow) {
             options = follow.options || {},
             queue = planToBuild(seasonPlan(storeUrl, parsed.store, parsed.data, localUuids, options))
           if (queue.length) {
+            log.info('Automatic download: ' + queue.length + ' pack(s) to build for ' + (parsed.store.title || storeUrl))
             enqueueSeason(storeUrl, parsed.store, queue, options, true)
           }
           if (follow.general !== true) {
             writeFollows({...readFollows(), [storeUrl]: {...follow, checkedAt: Date.now()}})
           }
         } catch (e) {
-          // feed unreachable: next round
+          log.warn('Automatic download: feed unreachable ' + storeUrl, e && e.message)
         }
       }
     } finally {
