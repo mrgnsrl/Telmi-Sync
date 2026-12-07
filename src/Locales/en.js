@@ -555,6 +555,8 @@ const en = {
   'library-move-content': 'Move my stories',
   'library-switch-only': 'Change without moving',
   'moving-library': 'Moving the library',
+  'build-interrupted': 'The build stopped before the end (app closed or stopped by the system): retry',
+  'build-stalled': 'The build has not moved for 30 minutes: retry',
   'disk-full': 'Not enough space left on the disk (2 GB minimum): free some space or move the library, then retry',
   'library-tmp': 'Temporary files folder',
   'library-tmp-default': 'In the library',

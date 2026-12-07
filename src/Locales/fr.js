@@ -554,6 +554,8 @@ const fr = {
   'library-move-content': 'Déplacer mes histoires',
   'library-switch-only': 'Changer sans déplacer',
   'moving-library': 'Déplacement de la bibliothèque',
+  'build-interrupted': 'La création s’est arrêtée sans finir (programme fermé ou arrêté par le système) : relancez',
+  'build-stalled': 'La création n’avance plus depuis 30 minutes : relancez',
   'disk-full': 'Plus assez de place sur le disque (2 Go minimum) : libérez de la place ou déplacez la bibliothèque, puis relancez',
   'library-tmp': 'Dossier des fichiers temporaires',
   'library-tmp-default': 'Dans la bibliothèque',

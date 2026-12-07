@@ -115,6 +115,22 @@ const
       resolve(match === null ? null : parseFloat(match[1]))
     })
   }),
+  // resolves when ffmpeg exits with 0, otherwise rejects with an Error carrying the last line ffmpeg printed
+  // (a bare reject() reached the build process as an unreadable "unexpected-error")
+  settleFFmpeg = (stream, resolve, reject) => {
+    let errors = ''
+    stream.stderr.on('data', (d) => {
+      errors = (errors + d.toString()).slice(-400)
+    })
+    stream.on('error', (e) => reject(e))
+    stream.on('close', (code) => {
+      if (code === 0) {
+        resolve()
+      } else {
+        reject(new Error(errors.trim().split('\n').pop() || ('ffmpeg ' + code)))
+      }
+    })
+  },
   processStringToFFmpeg = (str) => {
     str = str.replaceAll('\'', '’')
     const aStr = []
@@ -151,53 +167,30 @@ const
           '\':text=\'' + processStringToFFmpeg(textToWrite) + '\':text_align=M+C:fontcolor=black:fontsize=32:' +
           'box=1:boxcolor=white@0.9:boxborderw=10|10:x=(w-text_w)/2:y=h-th-20' : '',
 
-        stream = spawn(getFFmpegFilePath(), ['-i', srcFile, '-vf', 'scale=' + width + 'x' + height + ':flags=bilinear' + textCommand + pageCommand, dstPng])
+        // -frames:v 1: an animated gif / webp cover is one picture, not a sequence of files
+        stream = spawn(getFFmpegFilePath(), ['-i', srcFile, '-vf', 'scale=' + width + 'x' + height + ':flags=bilinear' + textCommand + pageCommand, '-frames:v', '1', dstPng])
 
-      stream.on('close', (code) => {
-        if (code === 0) {
-          resolve()
-        } else {
-          reject()
-        }
-      })
+      settleFFmpeg(stream, resolve, reject)
     })
   },
   audioExtractMetadata = (srcFile, dstTxt) => {
     return new Promise((resolve, reject) => {
       rmFile(dstTxt)
       const stream = spawn(getFFmpegFilePath(), ['-i', srcFile, '-f', 'ffmetadata', dstTxt])
-      stream.on('close', (code) => {
-        if (code === 0) {
-          resolve()
-        } else {
-          reject()
-        }
-      })
+      settleFFmpeg(stream, resolve, reject)
     })
   },
   audioExtractPNG = (srcFile, dstPng) => {
     return new Promise((resolve, reject) => {
       rmFile(dstPng)
       const stream = spawn(getFFmpegFilePath(), ['-i', srcFile, '-filter:v', 'scale=256x256', '-an', '-update', 'true', dstPng])
-      stream.on('close', (code) => {
-        if (code === 0) {
-          resolve()
-        } else {
-          reject()
-        }
-      })
+      settleFFmpeg(stream, resolve, reject)
     })
   },
   audioGeneratePCM = (srcFile, dstPcm) => {
     return new Promise((resolve, reject) => {
       const stream = spawn(getFFmpegFilePath(), ['-i', srcFile, '-ac', '1', '-ar', '1000', '-f', 'u8', '-c:a', 'pcm_u8', dstPcm])
-      stream.on('close', (code) => {
-        if (code === 0) {
-          resolve()
-        } else {
-          reject()
-        }
-      })
+      settleFFmpeg(stream, resolve, reject)
     })
   },
   checkTime = (t) => {
@@ -223,65 +216,35 @@ const
     return new Promise((resolve, reject) => {
       const stream = spawn(getFFmpegFilePath(), ['-i', srcFile, '-ss', startTime, '-to', endTime, '-c:a', 'copy', dstFile])
       // stream.stderr.on('data', (data) => process.stdout.write('*' + data.toString() + '*0*1*'))
-      stream.on('close', (code) => {
-        if (code === 0) {
-          resolve()
-        } else {
-          reject()
-        }
-      })
+      settleFFmpeg(stream, resolve, reject)
     })
   },
   audioRemoveSelectedTime = (srcFile, dstFile, startTime, endTime) => {
     return new Promise((resolve, reject) => {
       const stream = spawn(getFFmpegFilePath(), ['-i', srcFile, '-filter_complex', '[0]atrim=duration=' + startTime + '[a];[0]atrim=start=' + endTime + '[b];[a][b]concat=n=2:v=0:a=1', dstFile])
       // stream.stderr.on('data', (data) => process.stdout.write('*' + data.toString() + '*0*1*'))
-      stream.on('close', (code) => {
-        if (code === 0) {
-          resolve()
-        } else {
-          reject()
-        }
-      })
+      settleFFmpeg(stream, resolve, reject)
     })
   },
   audioMuteSelectedTime = (srcFile, dstFile, startTime, endTime) => {
     return new Promise((resolve, reject) => {
       const stream = spawn(getFFmpegFilePath(), ['-i', srcFile, '-af', 'volume=enable=\'between(t,' + startTime + ',' + endTime + ')\':volume=0', dstFile])
       // stream.stderr.on('data', (data) => process.stdout.write('*' + data.toString() + '*0*1*'))
-      stream.on('close', (code) => {
-        if (code === 0) {
-          resolve()
-        } else {
-          reject()
-        }
-      })
+      settleFFmpeg(stream, resolve, reject)
     })
   },
   audioMuteUnselectedTime = (srcFile, dstFile, startTime, endTime) => {
     return new Promise((resolve, reject) => {
       const stream = spawn(getFFmpegFilePath(), ['-i', srcFile, '-af', 'volume=enable=\'lte(t,' + startTime + ')\':volume=0, volume=enable=\'gte(t,' + endTime + ')\':volume=0', dstFile])
       // stream.stderr.on('data', (data) => process.stdout.write('*' + data.toString() + '*0*1*'))
-      stream.on('close', (code) => {
-        if (code === 0) {
-          resolve()
-        } else {
-          reject()
-        }
-      })
+      settleFFmpeg(stream, resolve, reject)
     })
   },
   audioAmplify = (srcFile, dstMp3, decibel) => {
     return new Promise((resolve, reject) => {
       rmFile(dstMp3)
       const stream = spawn(getFFmpegFilePath(), ['-i', srcFile, '-af', 'volume=' + decibel + 'dB', dstMp3])
-      stream.on('close', (code) => {
-        if (code === 0) {
-          resolve()
-        } else {
-          reject()
-        }
-      })
+      settleFFmpeg(stream, resolve, reject)
     })
   }
 

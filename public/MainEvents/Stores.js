@@ -356,7 +356,7 @@ function mainEventStores(mainWindow) {
       notify('store-build-task', '', '', 0, 0)
       return
     }
-    let failure = null
+    let failure = null, built = false
     buildCancelled = false
     buildCurrent = audioList
     notify('store-build-task', audioList.title, attempt > 1 ? 'retrying' : 'initialize', 0, 1)
@@ -373,6 +373,7 @@ function mainEventStores(mainWindow) {
       path.join('Store', 'StoreBuild.js'),
       [pathJson],
       () => {
+        built = true
       },
       (message, current, total) => {
         notify('store-build-task', audioList.title, message, current, total)
@@ -381,6 +382,9 @@ function mainEventStores(mainWindow) {
         failure = error
       },
       () => {
+        if (!built && failure === null && !buildCancelled) {
+          failure = 'build-interrupted'
+        }
         if (failure !== null) {
           if (!buildCancelled && attempt < MAX_ATTEMPTS) {
             return setTimeout(() => runBuild(audioList, attempt + 1), RETRY_DELAY)
@@ -501,7 +505,7 @@ function mainEventStores(mainWindow) {
       attempt = planItem.attempt || 1,
       audioList = buildSeasonAudioList(planItem, storeInfo, {...options, uuid: 'fffffd-' + Date.now().toString(16) + queue.length}),
       pathJson = path.join(getTmpPath(), 'season-pack-builder-' + Date.now() + '.json')
-    let failure = null
+    let failure = null, built = false
     seasonActive = {storeUrl, storeInfo, options, auto, queue, current: planItem}
 
     notify('season-packs-build-task', audioList.title, attempt > 1 ? 'retrying' : 'initialize', 0, 1)
@@ -516,6 +520,7 @@ function mainEventStores(mainWindow) {
       path.join('Store', 'StoreBuild.js'),
       [pathJson],
       () => {
+        built = true
         log.info('Season pack built: ' + audioList.title + ' (' + planItem.episodes.length + ' episodes)')
         writeSeasonPack(planItem.key, makeRecord(storeUrl, planItem, audioList))
         if (auto) {
@@ -529,6 +534,10 @@ function mainEventStores(mainWindow) {
       },
       () => {
         rmFile(pathJson)
+        if (!built && failure === null && !seasonCancelled) {
+          // ended without saying "success" (crash, killed by the system): a failure, not a pack silently skipped
+          failure = 'build-interrupted'
+        }
         if (failure !== null) {
           if (!seasonCancelled && attempt < MAX_ATTEMPTS) {
             log.warn('Season pack failed, retrying (' + attempt + '/' + MAX_ATTEMPTS + '): ' + audioList.title, failure)

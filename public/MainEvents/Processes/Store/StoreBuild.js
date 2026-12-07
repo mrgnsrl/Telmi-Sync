@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import {getProcessParams} from '../Helpers/ProcessParams.js'
-import {convertCoverImage, convertStoryImages} from '../Import/Helpers/ImageFile.js'
+import {convertCoverImage, convertStoryImage, convertStoryImages} from '../Import/Helpers/ImageFile.js'
 import {convertAudios} from '../Import/Helpers/AudioFile.js'
 import {getTelmiSyncParams} from '../Helpers/TelmiSyncParams.js'
 import {getStoriesPath, getTmpPath, initTmpPath} from '../Helpers/AppPaths.js'
@@ -12,10 +12,30 @@ import {generateDirNameStory} from '../../Helpers/Stories.js'
 import {createPathDirectories, rmDirectory} from '../../Helpers/Files.js'
 import {downloadFile} from '../../Helpers/Request.js'
 import {stripHtmlTags} from '../../Helpers/Strings.js'
+import {logger} from '../../Helpers/Logs.js'
 
-// a rejected promise nobody caught: one readable line instead of Node's warning (which is written on stderr
-// and made the task fail with "UnhandledPromiseRejectionWarning: undefined")
-process.on('unhandledRejection', (e) => process.stderr.write(e && e.message ? e.message : 'unexpected-error'))
+const log = logger('store-build')
+
+// A rejected promise nobody caught is written in the journal only: on stderr it made the whole task fail
+// ("unexpected-error") while the build carried on and would have succeeded (a single bad episode picture did it).
+process.on('unhandledRejection', (e) => log.warn('unhandled rejection', e && e.stack ? e.stack : String(e)))
+
+// ...but a build that no longer moves is reported instead of waiting forever (no progress for 30 minutes)
+const STALL_DELAY = 30 * 60 * 1000
+let stallTimer = null
+const armStallTimer = () => {
+  clearTimeout(stallTimer)
+  stallTimer = setTimeout(() => {
+    log.error('build stalled')
+    process.stderr.write('build-stalled')
+  }, STALL_DELAY)
+  stallTimer.unref()
+}
+const stdoutWrite = process.stdout.write.bind(process.stdout)
+process.stdout.write = (chunk, ...args) => {
+  armStallTimer()
+  return stdoutWrite(chunk, ...args)
+}
 
 const
   // one folder per build process: a season pack and a store pack can be built at the same time
@@ -85,6 +105,36 @@ const
 
   downloadImages = (srcImages, index, countFiles, callback) => {
     downloadImage(srcImages, {}, [], index, countFiles, callback, 0)
+  },
+
+  // Episode pictures that could not be converted (webp, broken file, html page served instead of an image...)
+  // got a neutral picture: the podcast cover is better, with the same episode number drawn on it.
+  fixFailedImages = (failures, srcImagesMain) => {
+    if (!Array.isArray(failures) || !failures.length) {
+      return Promise.resolve()
+    }
+    log.warn(failures.length + ' picture(s) not converted', failures.slice(0, 3).map((f) => f.error).join(' | '))
+    const sources = [...new Set(srcImagesMain)].filter((src) => typeof src === 'string' && !failures.some((f) => f.src === src))
+    return failures.reduce(
+      (p, f) => p.then(() => sources.reduce(
+        (q, src) => q.catch(() => convertStoryImage(src, f.dst, f.textToWrite, f.pageNumber)
+          .catch(() => convertStoryImage(src, f.dst))),
+        Promise.reject(new Error('no source'))
+      ).catch(() => null)),
+      Promise.resolve()
+    )
+  },
+
+  // cover.png: the podcast cover, else the main picture, else the default one
+  convertCover = (srcImagesMain, dstPath) => {
+    const dst = path.join(dstPath, 'cover.png')
+    return [...new Set(srcImagesMain)].filter((src) => typeof src === 'string').reduce(
+      (p, src) => p.catch(() => convertCoverImage(src, dst)),
+      Promise.reject(new Error('no cover'))
+    ).catch((e) => {
+      log.warn('cover not converted, title picture used', e && e.message ? e.message : String(e))
+      fs.copyFileSync(path.join(dstPath, 'title.png'), dst)
+    })
   },
 
   // Same loudness for every episode without converting them again: Telmi OS applies audios/gains.json
@@ -495,7 +545,7 @@ function main(jsonPath) {
                   audioList.paginationImages ? [null, ...srcImages.numbers] : null,
                   index,
                   countFiles,
-                  (index) => convertTextToSpeech(
+                  (index, imageFailures) => fixFailedImages(imageFailures, srcImagesMain).then(() => convertTextToSpeech(
                     [titleTts, ...ttsTexts],
                     index,
                     countFiles,
@@ -543,7 +593,7 @@ function main(jsonPath) {
                         countFiles,
                         (index) => {
                           process.stdout.write('*converting-images*' + (index++) + '*' + countFiles + '*')
-                          convertCoverImage(srcImagesMain[0], path.join(dstPath, 'cover.png'))
+                          convertCover(srcImagesMain, dstPath)
                             .then(() => audioList.equalizeLoudness === true
                               ? writeGains(storiesAudio.dstStories, dstPathAudio, index, countFiles)
                               : null)
@@ -561,13 +611,19 @@ function main(jsonPath) {
                               rmDirectory(tmpFolder)
                               process.stdout.write('success')
                             })
-                            .catch(() => process.stderr.write('file-not-found'))
+                            .catch((e) => {
+                              log.error('pack not written', metadata.title, e)
+                              process.stderr.write('file-not-found : ' + (e && e.message ? e.message : String(e)))
+                            })
                         },
                         false,
                         false
                       )
                     }
-                  )
+                  )).catch((e) => {
+                    log.error('build stopped', metadata.title, e)
+                    process.stderr.write(e && e.message ? e.message : String(e))
+                  })
                 )
               }
             )
