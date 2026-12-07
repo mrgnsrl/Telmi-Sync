@@ -13,7 +13,9 @@ const
   {ipcRenderer} = window.require('electron'),
   // downloads: shown in the corner card by default (setting downloadsInBackground), with a "Retry" button
   // for what still failed after the automatic attempts (<task>-retry in the main process)
-  DOWNLOAD_TASKS = ['store-download', 'store-build', 'season-packs-build']
+  DOWNLOAD_TASKS = ['store-download', 'store-build', 'season-packs-build'],
+  // transfers too start in the corner card (and show in the Téléchargements tab), but have nothing to retry
+  BACKGROUND_TASKS = [...DOWNLOAD_TASKS, 'stories-transfer', 'musics-transfer', 'stories-transfer-wifi', 'music-transfer-wifi', 'telmios-update', 'telmios-wifi-update']
 
 function ModalElectronTaskVisualizer({taskName, dataSent, onClose, taskCancellable}) {
   const
@@ -25,7 +27,7 @@ function ModalElectronTaskVisualizer({taskName, dataSent, onClose, taskCancellab
     // the task keeps running in the main process: only its display moves to a small card in the corner
     {params} = useTelmiSyncParams(),
     isDownload = DOWNLOAD_TASKS.includes(taskName),
-    [inBackground, setInBackground] = useState(() => isDownload && !(params && params.downloadsInBackground === false)),
+    [inBackground, setInBackground] = useState(() => BACKGROUND_TASKS.includes(taskName) && !(params && params.downloadsInBackground === false)),
     {getLocale} = useLocale(),
     onRetry = useCallback(() => {
       setErrorStories([])

@@ -7,7 +7,10 @@ import ProgressBar from '../../Components/ProgressBar/ProgressBar.js'
 
 import styles from './Downloads.module.scss'
 
-const {ipcRenderer} = window.require('electron')
+const
+  {ipcRenderer} = window.require('electron'),
+  // copies to the SD card and its update cannot be stopped halfway
+  NOT_CANCELLABLE = ['stories-transfer', 'musics-transfer', 'telmios-update']
 
 // Downloads tab: what is running and waiting, and the downloads that failed (no history of the others).
 function Downloads() {
@@ -32,10 +35,14 @@ function Downloads() {
               downloads.running.map((d) => <div key={d.task} className={styles.row}>
                 <div className={styles.rowMain}>
                   <span className={styles.rowTitle}>{d.title}</span>
+                  <span className={styles.rowInfo}>{getLocale('downloads-kind-' + d.task)}</span>
                   <ProgressBar className={styles.progress} current={d.current} total={d.total}/>
                   <span className={styles.rowInfo}>{getLocale(d.message)} · {d.current}/{d.total}</span>
                 </div>
-                <button className={styles.button} onClick={() => ipcRenderer.send(d.task + '-cancel')}>{getLocale('cancel')}</button>
+                {
+                  !NOT_CANCELLABLE.includes(d.task) &&
+                  <button className={styles.button} onClick={() => ipcRenderer.send(d.task + '-cancel')}>{getLocale('cancel')}</button>
+                }
               </div>)
             }
           </section>
@@ -52,21 +59,25 @@ function Downloads() {
           downloads.failed.length > 0 && <section className={styles.section}>
             <div className={styles.titleRow}>
               <h2 className={styles.title}>{getLocale('downloads-failed', downloads.failed.length)}</h2>
-              <button className={styles.buttonPrimary}
-                      onClick={() => [...new Set(downloads.failed.map((d) => d.task))].forEach((task) => ipcRenderer.send(task + '-retry'))}>
+              {downloads.failed.some((d) => d.retryable) && <button className={styles.buttonPrimary}
+                      onClick={() => [...new Set(downloads.failed.filter((d) => d.retryable).map((d) => d.task))].forEach((task) => ipcRenderer.send(task + '-retry'))}>
                 {getLocale('downloads-retry-all')}
-              </button>
+              </button>}
             </div>
             <p className={styles.help}>{getLocale('downloads-failed-help')}</p>
             {
               downloads.failed.map((d, i) => <div key={d.task + i} className={styles.row}>
                 <div className={styles.rowMain}>
                   <span className={styles.rowTitle}>{d.title}</span>
+                  <span className={styles.rowInfo}>{getLocale('downloads-kind-' + d.task)}</span>
                   {d.error && <span className={styles.error}>{getLocale(d.error)}</span>}
                 </div>
-                <button className={styles.buttonPrimary} onClick={() => ipcRenderer.send(d.task + '-retry', d.title)}>
-                  {getLocale('background-tasks-retry')}
-                </button>
+                {
+                  d.retryable &&
+                  <button className={styles.buttonPrimary} onClick={() => ipcRenderer.send(d.task + '-retry', d.title)}>
+                    {getLocale('background-tasks-retry')}
+                  </button>
+                }
                 <button className={styles.button} onClick={() => ipcRenderer.send('downloads-dismiss', d.task, d.title)}>
                   {getLocale('downloads-dismiss')}
                 </button>

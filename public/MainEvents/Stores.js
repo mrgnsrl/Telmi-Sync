@@ -12,6 +12,7 @@ import {readStories} from './Helpers/Stories.js'
 import {getTelmiSyncParams} from './Helpers/TelmiSyncParams.js'
 import {isPodcastStore} from './Helpers/PodcastSources.js'
 import {logger} from './Helpers/Logs.js'
+import {RETRYABLE, dismissError, setFailedProvider, tasksSnapshot} from './Helpers/TasksRegistry.js'
 
 const log = logger('downloads')
 
@@ -217,20 +218,14 @@ function mainEventStores(mainWindow) {
   let buildTaskRunning = null, buildFailed = null, buildCancelled = false
   let downloadCurrent = null, buildCurrent = null, seasonActive = null
 
-  // "Téléchargements" tab: what runs, what waits and what failed, for the three kinds of downloads
+  // "Téléchargements" tab (Helpers/TasksRegistry.js): the failed downloads that can be retried come from here
   const
-    DOWNLOAD_CHANNEL = /^(store-download|store-build|season-packs-build)-(task|waiting|error)$/,
-    downloadsRunning = {},
-    downloadsWaiting = {},
-    sendDownloads = () => mainWindow.webContents.send('downloads-data', {
-      running: Object.values(downloadsRunning),
-      waiting: Object.entries(downloadsWaiting).flatMap(([task, titles]) => titles.map((title) => ({task, title}))),
-      failed: [
-        ...downloadFailed.map((st) => ({task: 'store-download', title: st.title, error: st.error || ''})),
-        ...(buildFailed !== null ? [{task: 'store-build', title: buildFailed.title, error: buildFailed.error || ''}] : []),
-        ...seasonFailed.map((f) => ({task: 'season-packs-build', title: f.title, error: f.error || ''}))
-      ]
-    }),
+    failedDownloads = () => [
+      ...downloadFailed.map((st) => ({task: 'store-download', title: st.title, error: st.error || ''})),
+      ...(buildFailed !== null ? [{task: 'store-build', title: buildFailed.title, error: buildFailed.error || ''}] : []),
+      ...seasonFailed.map((f) => ({task: 'season-packs-build', title: f.title, error: f.error || ''}))
+    ],
+    sendDownloads = () => mainWindow.webContents.send('downloads-data', tasksSnapshot()),
     // what is not finished yet (current ones included) and what failed, written at each step
     persistQueues = () => {
       try {
@@ -254,33 +249,20 @@ function mainEventStores(mainWindow) {
         // not kept: nothing to resume
       }
     },
+    // the window gets the message (and the tab is refreshed by the registry, see electron.js); queues kept on disk
     notify = (channel, ...args) => {
       mainWindow.webContents.send(channel, ...args)
-      const match = DOWNLOAD_CHANNEL.exec(channel)
-      if (match === null) {
-        return
-      }
-      if (match[2] !== 'task' || args[1] === 'initialize' || args[1] === 'retrying' || args[0] === '') {
+      if (!channel.endsWith('-task') || args[1] === 'initialize' || args[1] === 'retrying' || args[0] === '') {
         persistQueues()
       }
-      const task = match[1]
-      if (match[2] === 'task') {
-        const [title, message, current, total] = args
-        if (title === '' && message === '' && !current && !total) {
-          delete downloadsRunning[task]
-          delete downloadsWaiting[task]
-        } else {
-          downloadsRunning[task] = {task, title, message, current, total}
-        }
-      } else if (match[2] === 'waiting') {
-        downloadsWaiting[task] = (args[0] || []).map((x) => x.title)
-      }
-      sendDownloads()
     }
+  setFailedProvider(failedDownloads)
   ipcMain.on('downloads-get', sendDownloads)
   // a failed download removed from the list without retrying it
   ipcMain.on('downloads-dismiss', (event, task, title) => {
-    if (task === 'store-download') {
+    if (!RETRYABLE.includes(task)) {
+      dismissError(task, title) // a failed transfer: nothing to retry here
+    } else if (task === 'store-download') {
       downloadFailed = downloadFailed.filter((st) => st.title !== title)
     } else if (task === 'store-build') {
       buildFailed = null

@@ -569,6 +569,15 @@ const en = {
   'logs-clear': 'Clear',
   'logs-empty': 'Nothing in the log.',
   'wifi-mode-boot': '3 minutes at power-on, then on demand (recommended, saves battery)',
+  'downloads-kind-store-download': 'Store download',
+  'downloads-kind-store-build': 'Pack build',
+  'downloads-kind-season-packs-build': 'Podcast pack',
+  'downloads-kind-stories-transfer': 'Stories to the SD card',
+  'downloads-kind-musics-transfer': 'Music to the SD card',
+  'downloads-kind-stories-transfer-wifi': 'Stories over Wi-Fi',
+  'downloads-kind-music-transfer-wifi': 'Music over Wi-Fi',
+  'downloads-kind-telmios-update': 'Telmi OS update (SD card)',
+  'downloads-kind-telmios-wifi-update': 'Telmi OS update (Wi-Fi)',
 }
 
 export default en

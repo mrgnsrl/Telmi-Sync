@@ -568,6 +568,15 @@ const fr = {
   'logs-clear': 'Vider',
   'logs-empty': 'Rien dans le journal.',
   'wifi-mode-boot': '3 minutes à l\'allumage, puis à la demande (recommandé, économise la batterie)',
+  'downloads-kind-store-download': 'Téléchargement depuis un store',
+  'downloads-kind-store-build': 'Création de pack',
+  'downloads-kind-season-packs-build': 'Pack de podcast',
+  'downloads-kind-stories-transfer': 'Envoi d\'histoires sur la carte SD',
+  'downloads-kind-musics-transfer': 'Envoi de musique sur la carte SD',
+  'downloads-kind-stories-transfer-wifi': 'Envoi d\'histoires en Wi-Fi',
+  'downloads-kind-music-transfer-wifi': 'Envoi de musique en Wi-Fi',
+  'downloads-kind-telmios-update': 'Mise à jour de Telmi OS (carte SD)',
+  'downloads-kind-telmios-wifi-update': 'Mise à jour de Telmi OS (Wi-Fi)',
 }
 
 export default fr

@@ -22,6 +22,7 @@ import mainEventFileManager from './MainEvents/FilesManager.js'
 import mainEventTableState from './MainEvents/TableState.js'
 import mainEventLibrary from './MainEvents/Library.js'
 import {logger} from './MainEvents/Helpers/Logs.js'
+import {trackTask, tasksSnapshot} from './MainEvents/Helpers/TasksRegistry.js'
 
 // Network hiccups (box restarting, Wi-Fi lost, server closing the connection) must never show a crash dialog:
 // the request that failed is retried later. Any other unexpected error is still shown.
@@ -58,6 +59,15 @@ function createWindow() {
     mainWindow.loadFile('build/index.html')
   }
   Menu.setApplicationMenu(null)
+
+  // every task message going to the window also feeds the "Téléchargements" tab (downloads and transfers)
+  const sendToWindow = mainWindow.webContents.send.bind(mainWindow.webContents)
+  mainWindow.webContents.send = (channel, ...args) => {
+    sendToWindow(channel, ...args)
+    if (trackTask(channel, args)) {
+      sendToWindow('downloads-data', tasksSnapshot())
+    }
+  }
 
   mainEventWindow(mainWindow)
   mainEventLink(mainWindow)
