@@ -9,6 +9,7 @@ import ModalWifiConsoles from '../Stories/ModalWifiConsoles.js'
 import ModalWifiConsoleParams from '../Stories/ModalWifiConsoleParams.js'
 import ModalWifiConsoleStats from '../Stories/ModalWifiConsoleStats.js'
 import TargetSelector from './TargetSelector.js'
+import ModalElectronTaskVisualizer from '../../../Components/Electron/Modal/ModalElectronTaskVisualizer.js'
 
 import syncStyles from '../Synchronize.module.scss'
 import styles from './Target.module.scss'
@@ -59,11 +60,25 @@ function WifiConsolePane({console: c, onTransfer, children}) {
             {c.battery >= 0 && getLocale('wifi-battery', c.battery) + ' · '}
             {c.freeSpace !== null && getLocale('wifi-free-space', toGigabytes(c.freeSpace), toGigabytes(c.totalSpace)) + ' · '}
             {getLocale('wifi-telmios-version', c.version || '?')}
+            {c.updatePending && ' · ' + getLocale('wifi-telmios-update-pending')}
           </p>
           : <div className={styles.offline}>
             <p>{getLocale(c.error || 'wifi-unreachable')}</p>
             <p className={styles.muted}>{getLocale('sync-target-offline-help')}</p>
           </div>
+      }
+      {
+        c.online && c.updateAvailable &&
+        <div className={styles.update}>
+          <button className={styles.updateButton}
+                  onClick={() => open((key, close) => <ModalElectronTaskVisualizer key={key}
+                                                                                   taskName="telmios-wifi-update"
+                                                                                   taskCancellable={true}
+                                                                                   dataSent={[c.host, c.token, c.name || c.host]}
+                                                                                   onClose={close}/>)}>
+            {getLocale('wifi-telmios-update', c.latestVersion)}
+          </button>
+        </div>
       }
       {c.online && children}
     </div>

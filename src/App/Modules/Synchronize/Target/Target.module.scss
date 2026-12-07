@@ -39,3 +39,20 @@
 .muted {
   opacity: 0.7;
 }
+
+.update {
+  display: flex;
+  justify-content: center;
+  margin: 0 8px 8px;
+}
+
+.updateButton {
+  border: none;
+  border-radius: 14px;
+  padding: 6px 14px;
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+  color: $purple;
+  background-color: $orange;
+}
