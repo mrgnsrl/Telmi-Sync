@@ -125,11 +125,12 @@ function PodcastsLibrary({onOpen}) {
         }
       </div>
       {discover !== 'telmi' && <p className={styles.muted}>{getLocale(discover === 'apple' ? 'podcasts-apple-help' : 'podcasts-search-help')}</p>}
+      {discover === 'apple' && top !== null && top.length > 0 && <p className={styles.muted}>{getLocale('podcasts-apple-count', top.length)}</p>}
       {error && <p className={styles.error}>{getLocale(error)}</p>}
       {
         discover === 'telmi'
-          ? <RSSFeedList isFollowed={isFollowed}/>
-          : <div className={styles.grid}>
+          ? <RSSFeedList isFollowed={isFollowed} onFollow={onFollow}/>
+          : <div className={styles.gridScroll}><div className={styles.grid}>
             {discover === 'apple' && top === null && <p className={styles.muted}>{getLocale('wifi-settings-loading')}</p>}
             {
               (discoverList || []).map((p) => <PodcastCard key={p.rssFeed}
@@ -139,7 +140,7 @@ function PodcastsLibrary({onOpen}) {
                                                            followed={isFollowed(p.rssFeed, p.title)}
                                                            onFollow={() => onFollow(p)}/>)
             }
-          </div>
+          </div></div>
       }
     </section>}
   </div>

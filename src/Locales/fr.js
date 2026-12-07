@@ -373,7 +373,7 @@ const fr = {
   'podcasts-source-apple': 'Populaires (Apple Podcasts)',
   'podcasts-source-search': 'Rechercher',
   'podcasts-search-placeholder': 'Nom d\'un podcast, d\'un éditeur…',
-  'podcasts-apple-help': 'Classement des podcasts « Enfants et famille » en France sur Apple Podcasts. Ces podcasts ne sont pas vérifiés par Telmi : écoutez avant de les proposer à un enfant.',
+  'podcasts-apple-help': 'Tous les podcasts enfants des classements Apple Podcasts en France (Enfants et famille, Histoires pour enfants, Éducation pour enfants), du plus populaire au moins populaire. Ils ne sont pas vérifiés par Telmi : écoutez avant de les proposer à un enfant.',
   'podcasts-search-help': 'Recherche dans tout Apple Podcasts. Ces podcasts ne sont pas vérifiés par Telmi : écoutez avant de les proposer à un enfant.',
   'podcast-search-error': 'Apple Podcasts est injoignable pour le moment.',
   'podcast-follow': 'Suivre',
@@ -577,6 +577,14 @@ const fr = {
   'downloads-kind-music-transfer-wifi': 'Envoi de musique en Wi-Fi',
   'downloads-kind-telmios-update': 'Mise à jour de Telmi OS (carte SD)',
   'downloads-kind-telmios-wifi-update': 'Mise à jour de Telmi OS (Wi-Fi)',
+  'rssfeed-sort': 'Trier :',
+  'rssfeed-sort-rating': 'Mieux notés',
+  'rssfeed-sort-age': 'Âge',
+  'rssfeed-sort-title': 'A à Z',
+  'advertising-short': 'pub',
+  'podcasts-count': '{0} podcast(s)',
+  'podcasts-apple-count': '{0} podcasts enfants, du plus populaire au moins populaire',
+  'rssfeed-rate-link': '★ Notez les podcasts préférés de vos enfants sur podcasts.telmi.fr',
 }
 
 export default fr

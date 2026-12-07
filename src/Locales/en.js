@@ -373,7 +373,7 @@ const en = {
   'podcasts-source-apple': 'Popular (Apple Podcasts)',
   'podcasts-source-search': 'Search',
   'podcasts-search-placeholder': 'Podcast or publisher name…',
-  'podcasts-apple-help': 'Kids & Family podcast chart in France on Apple Podcasts. These podcasts are not checked by Telmi: listen before offering them to a child.',
+  'podcasts-apple-help': 'Every kids podcast of the Apple Podcasts charts in France (Kids & Family, Stories for Kids, Education for Kids), most popular first. They are not checked by Telmi: listen before offering them to a child.',
   'podcasts-search-help': 'Search all of Apple Podcasts. These podcasts are not checked by Telmi: listen before offering them to a child.',
   'podcast-search-error': 'Apple Podcasts cannot be reached right now.',
   'podcast-follow': 'Follow',
@@ -578,6 +578,14 @@ const en = {
   'downloads-kind-music-transfer-wifi': 'Music over Wi-Fi',
   'downloads-kind-telmios-update': 'Telmi OS update (SD card)',
   'downloads-kind-telmios-wifi-update': 'Telmi OS update (Wi-Fi)',
+  'rssfeed-sort': 'Sort:',
+  'rssfeed-sort-rating': 'Best rated',
+  'rssfeed-sort-age': 'Age',
+  'rssfeed-sort-title': 'A to Z',
+  'advertising-short': 'ads',
+  'podcasts-count': '{0} podcast(s)',
+  'podcasts-apple-count': '{0} kids podcasts, most popular first',
+  'rssfeed-rate-link': '★ Rate your children\'s favourite podcasts on podcasts.telmi.fr',
 }
 
 export default en

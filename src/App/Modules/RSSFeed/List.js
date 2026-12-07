@@ -2,69 +2,11 @@ import {useCallback, useMemo, useState} from 'react'
 import {useLocale} from '../../Components/Locale/LocaleHooks.js'
 import {useElectronEmitter, useElectronListener} from '../../Components/Electron/Hooks/UseElectronEvent.js'
 import {useModal} from '../../Components/Modal/ModalHooks.js'
-import Table from '../../Components/Table/Table.js'
 import ModalRSSFeedInfo from './ModalRSSFeedInfo.js'
-import TableHeaderIcon from '../../Components/Table/TableHeaderIcon.js'
-import ButtonIconSort from '../../Components/Buttons/Icons/ButtonIconSort.js'
-import Banner from '../../Components/Banner/Banner.js'
-import imageBanner from '../../Assets/Images/banner-podcasts.jpg'
+import PodcastCard from './PodcastCard.js'
 
 import styles from './RSSFeed.module.scss'
-
-const
-  CellImageTop = ({data}) => {
-    if (data.averageRating == null) {
-      return null
-    }
-    return <p className={styles.rateContainer}>
-      <i className={styles.rateStar}></i> {data.averageRating} ({data.reviewsCount})
-    </p>
-  },
-
-  flatRssFeeds = (rssFeeds, getLocale) => Object.keys(rssFeeds).reduce(
-    (acc, key) => [
-      ...acc,
-      ...rssFeeds[key].map((rssFeed) => Object.assign(
-        {
-          ...rssFeed,
-          sectionCategory: key,
-          cellImageTop: CellImageTop,
-          cellTitle: rssFeed.recommendedAge !== null ? `${rssFeed.recommendedAge}+] ${rssFeed.title}` : rssFeed.title,
-          cellSubtitle: rssFeed.contentCategory,
-          ageCategory: rssFeed.recommendedAge !== null ? getLocale('review-age', rssFeed.recommendedAge) : getLocale('unknow'),
-          rateCategory: rssFeed.averageRating !== null ? getLocale('rated-higher', Math.floor(rssFeed.averageRating)) : getLocale('not-rated'),
-          contentCategory: rssFeed.contentCategory || getLocale('undefined'),
-        },
-        rssFeed.ads ? {
-          cellLabelIconText: getLocale('advertising-presence'),
-          cellLabelIcon: '\uf0a1',
-        } : null
-      ))
-    ],
-    []
-  ).sort((a, b) => {
-    if (a.recommendedAge !== null && b.recommendedAge !== null) {
-      return a.recommendedAge - b.recommendedAge
-    } else if (a.recommendedAge !== null) {
-      return -1
-    } else if (b.recommendedAge !== null) {
-      return 1
-    } else {
-      return a.title.localeCompare(b.title)
-    }
-  }),
-  getRssFeedsOrderField = (order) => {
-    switch (order) {
-      case 1:
-        return {field: 'contentCategory', ordering: 'asc'}
-      case 2:
-        return {field: 'ageCategory', ordering: 'asc'}
-      case 3:
-        return {field: 'rateCategory', ordering: 'desc'}
-      default:
-        return {field: 'sectionCategory', ordering: 'asc'}
-    }
-  }
+import podcastStyles from './Podcasts.module.scss'
 
 // Parents' filter (kept between sessions): podcasts with ads hidden, podcasts for older children hidden.
 const
@@ -72,9 +14,9 @@ const
   readFilter = () => {
     try {
       const f = JSON.parse(window.localStorage.getItem(FILTER_KEY))
-      return {noAds: f.noAds === true, maxAge: Number.isInteger(f.maxAge) ? f.maxAge : 0}
+      return {noAds: f.noAds === true, maxAge: Number.isInteger(f.maxAge) ? f.maxAge : 0, sort: f.sort || 'rating'}
     } catch (e) {
-      return {noAds: false, maxAge: 0}
+      return {noAds: false, maxAge: 0, sort: 'rating'}
     }
   },
   saveFilter = (f) => {
@@ -83,95 +25,65 @@ const
     } catch (e) {
       // not kept
     }
+  },
+  normalize = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''),
+  // best rated first (rating weighted by the number of reviews), then the others
+  score = (f) => f.averageRating === null || f.averageRating === undefined ? -1 : f.averageRating * Math.min(1, 0.6 + (f.reviewsCount || 0) / 10),
+  SORTS = {
+    rating: (a, b) => score(b) - score(a) || (b.reviewsCount || 0) - (a.reviewsCount || 0),
+    age: (a, b) => (a.recommendedAge ?? 99) - (b.recommendedAge ?? 99) || score(b) - score(a),
+    title: (a, b) => a.title.localeCompare(b.title)
   }
 
-function RSSFeedList({isFollowed = () => false}) {
+// The Telmi selection (podcasts.telmi.fr), shown as cards like Apple Podcasts: filters, search, sort, follow.
+function RSSFeedList({isFollowed = () => false, onFollow}) {
   const
     {getLocale} = useLocale(),
     {addModal, rmModal} = useModal(),
-    [rssFeeds, setRssFeeds] = useState([]),
-    [order, setOrder] = useState(0),
+    [rssFeeds, setRssFeeds] = useState(null),
+    [query, setQuery] = useState(''),
     [filter, setFilterState] = useState(readFilter),
     setFilter = useCallback((f) => {
       setFilterState(f)
       saveFilter(f)
     }, [setFilterState]),
-    visibleFeeds = useMemo(
-      () => rssFeeds.filter((f) => !(filter.noAds && f.ads) && !(filter.maxAge > 0 && f.recommendedAge !== null && f.recommendedAge > filter.maxAge)),
-      [rssFeeds, filter]
-    ),
-    rssFeedsTableData = useMemo(
-      () => {
-        const
-          {field, ordering} = getRssFeedsOrderField(order),
-          sortFn = ordering === 'asc' ? ((a, b) => a.localeCompare(b)) : ((a, b) => b.localeCompare(a)),
-          gRSSFeeds = visibleFeeds.map((f) => isFollowed(f.rssFeed, f.title)
-            // already followed: shown as such, like in the other discovery lists
-            ? {...f, cellTitle: '✓ ' + f.cellTitle, cellSubtitle: getLocale('podcast-followed') + (f.cellSubtitle ? ' · ' + f.cellSubtitle : '')}
-            : f).reduce(
-            (acc, rssFeed) => {
-              if (acc[rssFeed[field]] === undefined) {
-                return {
-                  ...acc,
-                  [rssFeed[field]]: {
-                    tableGroup: rssFeed[field],
-                    tableGroupDisplay: 1,
-                    tableChildren: [rssFeed]
-                  }
-                }
-              }
-              acc[rssFeed[field]].tableChildren = [
-                ...acc[rssFeed[field]].tableChildren,
-                rssFeed
-              ]
-              return acc
-            },
-            {}
-          )
-        return Object
-          .keys(gRSSFeeds)
-          .sort(sortFn)
-          .map((k) => gRSSFeeds[k])
-      },
-      [visibleFeeds, order, isFollowed, getLocale]
-    ),
+    visibleFeeds = useMemo(() => {
+      const q = normalize(query)
+      return (rssFeeds || [])
+        .filter((f) => !(filter.noAds && f.ads) && !(filter.maxAge > 0 && f.recommendedAge !== null && f.recommendedAge > filter.maxAge))
+        .filter((f) => q === '' || normalize(f.title + ' ' + f.category + ' ' + (f.contentCategory || '') + ' ' + (f.description || '')).includes(q))
+        .sort(SORTS[filter.sort] || SORTS.rating)
+    }, [rssFeeds, filter, query]),
+    onSelect = useCallback((rssFeed) => addModal((key) => {
+      const modal = <ModalRSSFeedInfo key={key} rssFeed={rssFeed} onClose={() => rmModal(modal)}/>
+      return modal
+    }), [addModal, rmModal]),
+    subtitleOf = (f) => [
+      f.recommendedAge !== null && f.recommendedAge !== undefined ? getLocale('rssfeed-filter-age-n', f.recommendedAge) + '+' : null,
+      f.averageRating !== null && f.averageRating !== undefined ? '★ ' + f.averageRating + ' (' + f.reviewsCount + ')' : null,
+      f.ads ? '📢 ' + getLocale('advertising-short') : null,
+      f.contentCategory || f.category
+    ].filter(Boolean).join(' · ')
 
-    onSelect = useCallback(
-      (rssFeed) => {
-        addModal((key) => {
-          const modal = <ModalRSSFeedInfo key={key}
-                                          rssFeed={rssFeed}
-                                          onClose={() => rmModal(modal)}/>
-          return modal
-        })
-      },
-      [addModal, rmModal]
-    ),
-
-    additionalHeaderButtons = useMemo(
-      () => <TableHeaderIcon componentIcon={ButtonIconSort}
-                             title="sort-order"
-                             onClick={() => {
-                               setOrder((o) => {
-                                 const next = o + 1
-                                 if (next > 3) {
-                                   return 0
-                                 }
-                                 return next
-                               })
-                             }}/>,
-      []
-    )
-
-  useElectronListener(
-    'store-rssfeed-data',
-    (data) => setRssFeeds(flatRssFeeds(data, getLocale)),
-    []
-  )
+  useElectronListener('store-rssfeed-data', (data) => setRssFeeds(Object.values(data || {}).flat()), [])
   useElectronEmitter('store-rssfeed-get', [])
 
   return <div className={styles.listWrapper}>
     <div className={styles.safetyFilter}>
+      <input className={podcastStyles.search}
+             type="search"
+             placeholder={getLocale('podcasts-search-placeholder')}
+             value={query}
+             onChange={(e) => setQuery(e.target.value)}/>
+      <div className={styles.filterGroup}>
+        <span className={styles.filterLabel}>{getLocale('rssfeed-sort')}</span>
+        {
+          [['rating', 'rssfeed-sort-rating'], ['age', 'rssfeed-sort-age'], ['title', 'rssfeed-sort-title']].map(([k, label]) =>
+            <button key={k}
+                    className={filter.sort === k ? styles.chipSelected : styles.chip}
+                    onClick={() => setFilter({...filter, sort: k})}>{getLocale(label)}</button>)
+        }
+      </div>
       <div className={styles.filterGroup}>
         <button className={filter.noAds ? styles.chipSelected : styles.chip}
                 onClick={() => setFilter({...filter, noAds: !filter.noAds})}>
@@ -188,18 +100,22 @@ function RSSFeedList({isFollowed = () => false}) {
           </button>)
         }
       </div>
-      {
-        visibleFeeds.length < rssFeeds.length &&
-        <span className={styles.safetyFilterCount}>{getLocale('rssfeed-filter-hidden', rssFeeds.length - visibleFeeds.length)}</span>
-      }
+      {rssFeeds !== null && <span className={styles.safetyFilterCount}>{getLocale('podcasts-count', visibleFeeds.length)}</span>}
+      <a className={styles.safetyFilterCount} href="https://podcasts.telmi.fr/" target="_blank" rel="noreferrer">{getLocale('rssfeed-rate-link')}</a>
     </div>
-    <div className={styles.tableContainer}>
-      <Table titleLeft={getLocale('discover-rss-feed')}
-             data={rssFeedsTableData}
-             onSelect={onSelect}
-             isLoading={!rssFeeds.length}
-             additionalHeaderButtons={additionalHeaderButtons}/>
-      <Banner href="https://podcasts.telmi.fr/" src={imageBanner} background="#2c1347"/>
+    <div className={styles.gridScroll}>
+      {rssFeeds === null && <p className={podcastStyles.muted}>{getLocale('wifi-settings-loading')}</p>}
+      <div className={podcastStyles.grid}>
+        {
+          visibleFeeds.map((f) => <PodcastCard key={f.rssFeed}
+                                               title={f.title}
+                                               subtitle={subtitleOf(f)}
+                                               image={f.image}
+                                               followed={isFollowed(f.rssFeed, f.title)}
+                                               onClick={() => onSelect(f)}
+                                               onFollow={onFollow ? () => onFollow(f) : undefined}/>)
+        }
+      </div>
     </div>
   </div>
 }

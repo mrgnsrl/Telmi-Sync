@@ -5,7 +5,7 @@ import {requestJson, requestJsonOrXml} from './Helpers/Request.js'
 import {parseStoreResponse} from './Helpers/StoreData.js'
 import {readStories} from './Helpers/Stories.js'
 import {planSeasonPacks} from './Helpers/PodcastSeasons.js'
-import {appleSearchToPodcasts, appleTopToIds, appleLookupToPodcasts, isPodcastStore} from './Helpers/PodcastSources.js'
+import {appleSearchToPodcasts, appleTopToIds, appleLookupToPodcasts, isPodcastStore, APPLE_KIDS_CHARTS, mergeCharts, isKidsPodcast} from './Helpers/PodcastSources.js'
 
 // "Podcasts" tab: followed podcasts (RSS stores) with their season packs state, and podcast discovery.
 
@@ -94,10 +94,18 @@ function mainEventPodcastLibrary(mainWindow) {
   ipcMain.on('podcasts-apple-top-get', async () => {
     try {
       if (appleCache.top === null || Date.now() - appleCache.topAt > 6 * 3600000) {
-        const
-          ids = appleTopToIds(await requestJson('https://itunes.apple.com/fr/rss/toppodcasts/limit=100/genre=1305/json', {})),
-          lookup = ids.length ? await requestJson('https://itunes.apple.com/lookup?country=fr&id=' + ids.join(','), {}) : {}
-        appleCache.top = appleLookupToPodcasts(lookup, ids)
+        // every kids chart Apple publishes in France, merged by interest (best rank first)
+        const charts = await Promise.all(APPLE_KIDS_CHARTS.map((genre) =>
+          requestJson('https://itunes.apple.com/fr/rss/toppodcasts/limit=200/genre=' + genre + '/json', {})
+            .then(appleTopToIds)
+            .catch(() => [])))
+        const ids = mergeCharts(charts), podcasts = []
+        for (let i = 0; i < ids.length; i += 100) {
+          const batch = ids.slice(i, i + 100)
+          const lookup = await requestJson('https://itunes.apple.com/lookup?country=fr&id=' + batch.join(','), {}).catch(() => ({}))
+          podcasts.push(...appleLookupToPodcasts(lookup, batch))
+        }
+        appleCache.top = podcasts.filter(isKidsPodcast)
         appleCache.topAt = Date.now()
       }
       mainWindow.webContents.send('podcasts-apple-top-data', appleCache.top, null)
