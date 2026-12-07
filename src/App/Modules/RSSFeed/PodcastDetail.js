@@ -33,7 +33,11 @@ function PodcastDetail({podcast, onBack}) {
   useElectronListener('season-packs-follows-data', (urls) => setFollows(urls || []), [setFollows])
   useElectronEmitter('season-packs-follows-get', [])
 
-  useElectronListener('store-remote-data', (data) => setStoreData(data), [setStoreData])
+  const [loadError, setLoadError] = useState(null)
+  useElectronListener('store-remote-data', (data, err) => {
+    setStoreData(data)
+    setLoadError(data === null && err ? err : null)
+  }, [setStoreData])
   useElectronEmitter('store-remote-get', [store])
   useElectronListener('wifi-consoles-data', (c) => setConsoles(c.filter((x) => x.online)), [setConsoles])
   useEffect(() => ipcRenderer.send('wifi-consoles-get'), [])
@@ -76,7 +80,15 @@ function PodcastDetail({podcast, onBack}) {
       </div>
     </div>
     <div className={[styles.section, styles.sectionGrow].join(' ')}>
-      {storeData === null && <p className={styles.muted}>{getLocale('wifi-settings-loading')}</p>}
+      {storeData === null && loadError === null && <p className={styles.muted}>{getLocale('wifi-settings-loading')}</p>}
+      {loadError !== null && <div>
+        <p>{getLocale('store-unreachable')}</p>
+        <p className={styles.muted}>{getLocale(loadError)}</p>
+        <button className={styles.secondaryButton} onClick={() => {
+          setLoadError(null)
+          ipcRenderer.send('store-remote-get', store)
+        }}>{getLocale('retry')}</button>
+      </div>}
       {
         storeData !== null && storeData.audioList && (custom
           ? <StoreAudioBuilderProvider><StoreAudioListContent store={store} storeData={storeData}/></StoreAudioBuilderProvider>

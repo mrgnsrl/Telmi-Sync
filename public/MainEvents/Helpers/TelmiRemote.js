@@ -121,6 +121,7 @@ const
    * One API request. body: undefined, a Buffer or () => ReadStream (a function, so that a signed request can be
    * sent again with a fresh nonce). bodySha: SHA-256 of the body (computed for Buffers).
    */
+  TRANSFER_MARGIN = 20 * 1024 * 1024,
   request = async (remote, method, apiPath, query, body, bodyLength, bodySha) => {
     const sha = Buffer.isBuffer(body) ? sha256Hex(body) : bodySha
     const send = (r) => rawRequest(r, method, apiPath, query, typeof body === 'function' ? body() : body, bodyLength, sha)
@@ -233,21 +234,54 @@ const
     .map((f) => f.split(path.sep).join('/')),
 
   // Replaces the story on the console. onProgress(current, total) is called before each file.
+  // telmiRemote >= 4: uploaded under a hidden name (".name.partial") then put in place in one move, so a transfer cut
+  // in the middle never leaves a broken story nor removes the previous version. The free space is checked first:
+  // without room for both versions, the previous one is removed before sending.
   transferStory = async (remote, storyPath, onProgress = () => {}) => {
     const
       name = path.basename(storyPath),
-      files = listStoryFiles(storyPath)
-    try {
-      await deleteItem(remote, 'Stories/' + name)
-    } catch (e) {
-      if (e.status !== 404) {
-        throw e
+      files = listStoryFiles(storyPath),
+      needed = files.reduce((acc, f) => acc + fs.statSync(path.join(storyPath, f)).size, 0),
+      finalRel = 'Stories/' + name,
+      partialRel = 'Stories/.' + name + '.partial',
+      removeIfThere = async (rel) => {
+        try {
+          await deleteItem(remote, rel)
+        } catch (e) {
+          if (e.status !== 404) {
+            throw e
+          }
+        }
+      },
+      freeSpace = async () => {
+        try {
+          const info = await getInfo(remote)
+          return {atomic: (info.telmiRemote || 0) >= 4, free: typeof info.freeSpace === 'number' ? info.freeSpace : Infinity}
+        } catch (e) {
+          return {atomic: false, free: Infinity}
+        }
       }
+    let {atomic, free} = await freeSpace()
+    if (atomic) {
+      await removeIfThere(partialRel) // left by a transfer cut earlier
     }
+    if (free < needed + TRANSFER_MARGIN) {
+      await removeIfThere(finalRel)
+      free = (await freeSpace()).free
+      if (free < needed + TRANSFER_MARGIN) {
+        throw Object.assign(new Error('disk-full-error : console, ' + Math.ceil(needed / 1e6) + ' MB needed, ' + Math.floor(free / 1e6) + ' MB free'), {local: true})
+      }
+    } else if (!atomic) {
+      await removeIfThere(finalRel)
+    }
+    const target = atomic ? partialRel : finalRel
     let i = 0
     for (const file of files) {
       onProgress(i++, files.length)
-      await uploadFile(remote, 'Stories/' + name + '/' + file, path.join(storyPath, file))
+      await uploadFile(remote, target + '/' + file, path.join(storyPath, file))
+    }
+    if (atomic) {
+      await request(remote, 'PUT', '/api/move', {from: partialRel, to: finalRel})
     }
     return files.length
   },

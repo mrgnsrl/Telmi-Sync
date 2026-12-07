@@ -164,6 +164,9 @@ const
     if (e && e.status === 401) {
       return 'wifi-bad-code'
     }
+    if (e && e.local === true) {
+      return formatError(e) // decided by Telmi Sync (no room on the console...), already clean
+    }
     if (e && typeof e.status === 'number') {
       return join('wifi-console-error', 'HTTP ' + e.status + (e.message ? ' — ' + e.message : ''))
     }

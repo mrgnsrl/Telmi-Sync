@@ -14,6 +14,7 @@ import {getHolidays} from './Helpers/SchoolHolidays.js'
 import {readVoices} from './Helpers/ConsoleVoices.js'
 import {VOICES_VERSION} from './Helpers/ConsoleVoicesTexts.js'
 import {logger} from './Helpers/Logs.js'
+import {readJson, writeJson} from './Helpers/JsonFiles.js'
 
 const log = logger('wifi')
 
@@ -21,18 +22,14 @@ const CONSOLES_FILE = 'wifi-consoles.json'
 
 const
   readConsoles = () => {
-    try {
-      const data = JSON.parse(fs.readFileSync(getStoresPath(CONSOLES_FILE)).toString('utf8'))
-      return Array.isArray(data.consoles) ? data.consoles : []
-    } catch (e) {
-      return []
-    }
+    const data = readJson(getStoresPath(CONSOLES_FILE), null, (aside) => log.error('Unreadable file kept aside: ' + aside))
+    return data && Array.isArray(data.consoles) ? data.consoles : []
   },
-  writeConsoles = (consoles) => fs.writeFileSync(getStoresPath(CONSOLES_FILE), JSON.stringify({consoles})),
+  writeConsoles = (consoles) => writeJson(getStoresPath(CONSOLES_FILE), {consoles}),
   // paired consoles sign their requests (credential), the others use their 6-digit code
   credentialOf = (c) => c.credential || c.token,
   toRemote = (c) => ({...parseHost(c.host), token: credentialOf(c), timeout: 4000}),
-  errorOf = (c, e) => e.status === 401 ? (c && c.credential ? 'wifi-bad-pairing' : 'wifi-bad-code') : 'wifi-unreachable',
+  errorOf = (c, e) => e && e.status === 401 ? (c && c.credential ? 'wifi-bad-pairing' : 'wifi-bad-code') : (e && e.local === true ? wifiFailure(e) : 'wifi-unreachable'),
   timeSynced = new Map(), // host -> last clock sync (ms)
   latestRelease = {checkedAt: 0, update: null},
 
@@ -184,7 +181,8 @@ function mainEventTelmiWifi(mainWindow) {
   // (a season pack rebuilt with new episodes, a story updated from a store). Runs while Telmi Sync is open.
   let autoSyncRunning = false
   const autoSync = async () => {
-    if (autoSyncRunning || transferTaskRunning !== null) {
+    // never while something else talks to a console (a Telmi OS update restarts it)
+    if (autoSyncRunning || transferTaskRunning !== null || musicTaskRunning !== null || updateTaskRunning !== null) {
       return
     }
     autoSyncRunning = true

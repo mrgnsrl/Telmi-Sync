@@ -2,6 +2,7 @@ import * as path from 'path'
 import * as fs from 'fs'
 import {createPathDirectories, rmDirectory} from './Files.js'
 import {getShortPath} from './Paths.js'
+import {writeJson} from './JsonFiles.js'
 
 // The library (stories, music, and the temporary files of the builds) can live elsewhere, e.g. on an external disk:
 // ~/.telmi/library.json = {"path": "/Volumes/Disque/Telmi"}. Read again when it changes (main and utility
@@ -41,7 +42,7 @@ function homePaths(homeLongPath) {
       if (!next.path && !next.tmpPath) {
         fs.rmSync(libraryFile, {force: true})
       } else {
-        fs.writeFileSync(libraryFile, JSON.stringify({...(next.path ? {path: next.path} : {}), ...(next.tmpPath ? {tmpPath: next.tmpPath} : {})}))
+        writeJson(libraryFile, {...(next.path ? {path: next.path} : {}), ...(next.tmpPath ? {tmpPath: next.tmpPath} : {})})
       }
       cache = {mtime: -1, configured: null, tmp: null}
     },

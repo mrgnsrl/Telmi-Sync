@@ -9,7 +9,8 @@ const
       return []
     }
     return fs.readdirSync(musicsPath)
-      .filter((f) => path.extname(f) === '.mp3')
+      // "._name.mp3": copy of the macOS attributes written on FAT disks, not a track
+      .filter((f) => path.extname(f) === '.mp3' && !f.startsWith('.'))
       .sort()
       .reduce(
         (acc, f) => {

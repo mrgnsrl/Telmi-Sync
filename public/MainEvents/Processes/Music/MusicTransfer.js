@@ -1,4 +1,4 @@
-import '../Helpers/ProcessGuard.js'
+import {fail} from '../Helpers/ProcessGuard.js'
 import * as fs from 'fs'
 import * as path from 'path'
 
@@ -22,7 +22,7 @@ function main (dstMusicsPath, musicsIds) {
       continue
     }
 
-    if (fs.existsSync(dstMusicPathMp3) && fs.existsSync(dstMusicPathMp3)) {
+    if (fs.existsSync(dstMusicPathMp3) && fs.existsSync(dstMusicPathImg)) {
       continue
     }
 
@@ -34,8 +34,14 @@ function main (dstMusicsPath, musicsIds) {
       fs.rmSync(dstMusicPathImg)
     }
 
-    fs.copyFileSync(srcMusicPathMp3, dstMusicPathMp3)
+    // the cover first, then the track under a temporary name: the console (and Telmi Sync) never see a half-copied track
     fs.copyFileSync(srcMusicPathImg, dstMusicPathImg)
+    fs.copyFileSync(srcMusicPathMp3, dstMusicPathMp3 + '.part')
+    fs.renameSync(dstMusicPathMp3 + '.part', dstMusicPathMp3)
+    if (process.platform === 'darwin') {
+      // "._name": attributes of macOS written on FAT cards
+      ;[dstMusicPathMp3, dstMusicPathImg].forEach((f) => fs.rmSync(path.join(path.dirname(f), '._' + path.basename(f)), {force: true}))
+    }
   }
   process.stdout.write('success')
 }
@@ -45,6 +51,10 @@ const _params_ = getProcessParams()
 if (_params_.length === 0) {
   process.stderr.write('no-file')
 } else {
-  main(_params_.shift(), _params_)
+  try {
+    main(_params_.shift(), _params_)
+  } catch (e) {
+    fail(e)
+  }
 }
 

@@ -15,17 +15,57 @@ const
 
   htmlTag = '<!DOCTYPE html>',
 
-  downloadRangeFile = (fileUrl, filePath, resolve, reject, onProgress, bytesStart) => {
+  // Download robustness: no answer within 30 s, or no data for 60 s while downloading, is an error (a stalled
+  // connection used to hang the whole build); a connection cut during a download resumes where it stopped
+  // (Range) up to MAX_RESUMES times; a redirect keeps the bytes already there.
+  CONNECT_TIMEOUT = 30000,
+  IDLE_TIMEOUT = 60000,
+  MAX_RESUMES = 5,
+  MAX_REDIRECTS = 10,
+  fileSize = (filePath) => {
     try {
+      return fs.statSync(filePath).size
+    } catch (e) {
+      return 0
+    }
+  },
+
+  downloadRangeFile = (fileUrl, filePath, resolve, reject, onProgress, bytesStart, state = {resumes: 0, redirects: 0}) => {
+    try {
+      let settled = false, responded = false, canResume = false
       const
         isHttps = fileUrl.substring(0, 6) === 'https:',
         request = isHttps ? requestHttps : requestHttp,
         file = fs.createWriteStream(filePath, {flags: 'a'}),
+        fail = (e) => {
+          if (!settled) {
+            settled = true
+            file.close()
+            reject(e)
+          }
+        },
+        // same file, same url, from what is written on disk
+        resume = (e, canResume) => {
+          if (settled) {
+            return
+          }
+          settled = true
+          file.end(() => {
+            if (canResume && state.resumes < MAX_RESUMES) {
+              return setTimeout(
+                () => downloadRangeFile(fileUrl, filePath, resolve, reject, onProgress, fileSize(filePath), {...state, resumes: state.resumes + 1}),
+                2000 * (state.resumes + 1)
+              )
+            }
+            reject(e)
+          })
+        },
         req = request(
           fileUrl,
           {
             method: 'GET',
             rejectUnauthorized: false,
+            timeout: CONNECT_TIMEOUT,
             headers: Object.assign(
               {...defaultHeader},
               bytesStart > 0 ? {'Range': 'bytes=' + bytesStart + '-' + (bytesStart + 268435455)} : null
@@ -33,40 +73,42 @@ const
           },
           (res) => {
             req.removeAllListeners('timeout')
-            res.on('error', (e) => {
+            responded = true
+            canResume = res.headers['accept-ranges'] === 'bytes' || res.statusCode === 206
+            req.setTimeout(IDLE_TIMEOUT, () => req.destroy(Object.assign(new Error('download stalled, no data for 60 s : ' + fileUrl), {code: 'ETIMEDOUT'})))
+            res.on('error', (e) => resume(e, canResume))
+            res.on('aborted', () => resume(new Error('Connection reset : ' + fileUrl), canResume))
+
+            // asked for the rest of a file that was in fact complete
+            if (res.statusCode === 416 && bytesStart > 0) {
+              res.resume()
+              settled = true
               file.close()
-              reject(e)
-            })
-            res.on('aborted', () => {
-              file.close()
-              reject(new Error('Connection reset : ' + fileUrl))
-            })
+              return resolve(filePath)
+            }
 
             if (res.statusCode < 200 || res.statusCode >= 400) {
-              file.close()
-              return reject(new Error('statusCode=' + res.statusCode + ' : ' + fileUrl))
+              res.resume()
+              return fail(new Error('statusCode=' + res.statusCode + ' : ' + fileUrl))
             }
 
             if (res.statusCode >= 300 && res.statusCode < 400) {
-              if (typeof res.headers['location'] === 'string' && res.headers['location'] !== fileUrl) {
-                file.close()
-                return downloadFile(
-                  res.headers['location'].startsWith('/') ?
-                    new URL(fileUrl).origin + res.headers['location'] :
-                    res.headers['location'],
-                  filePath,
-                  onProgress
-                )
-                  .then((filePath) => resolve(filePath))
-                  .catch((e) => reject(e))
-              } else {
-                file.close()
-                return reject(new Error('statusCode=' + res.statusCode + ' : ' + fileUrl))
+              res.resume()
+              if (typeof res.headers['location'] === 'string' && res.headers['location'] !== fileUrl && state.redirects < MAX_REDIRECTS) {
+                settled = true
+                const next = res.headers['location'].startsWith('/') ? new URL(fileUrl).origin + res.headers['location'] : res.headers['location']
+                return file.end(() => downloadRangeFile(next, filePath, resolve, reject, onProgress, bytesStart, {...state, redirects: state.redirects + 1}))
               }
+              return fail(new Error('statusCode=' + res.statusCode + ' : ' + fileUrl))
             }
 
+            // the server ignored the Range header and sends the whole file again: start the file over
+            if (bytesStart > 0 && res.statusCode === 200) {
+              fs.truncateSync(filePath, 0)
+              bytesStart = 0
+            }
 
-            const bytesLength = res.headers['content-length']
+            const bytesLength = res.headers['content-length'] !== undefined ? bytesStart + parseInt(res.headers['content-length'], 10) : undefined
             let bytesLengthDownloaded = bytesStart
             res.on('data', (d) => {
               bytesLengthDownloaded += d.length
@@ -75,16 +117,20 @@ const
 
             res.pipe(file)
             file.on('finish', () => {
+              if (settled) {
+                return
+              }
+              settled = true
               file.close()
 
               const downloadNextRange = () => {
-                if (res.headers['accept-ranges'] !== 'bytes' || bytesLength === undefined) {
+                // a 206 answer only covers a part: the rest is asked for (files over 256 MB)
+                const total = res.statusCode === 206 && typeof res.headers['content-range'] === 'string'
+                  ? parseInt(res.headers['content-range'].split('/')[1], 10) : NaN
+                if (res.statusCode !== 206 || !(total > 0) || fileSize(filePath) >= total) {
                   return resolve(filePath)
                 }
-                if (bytesLengthDownloaded >= bytesLength) {
-                  return resolve(filePath)
-                }
-                downloadRangeFile(fileUrl, filePath, resolve, reject, onProgress, bytesLengthDownloaded)
+                downloadRangeFile(fileUrl, filePath, resolve, reject, onProgress, fileSize(filePath), state)
               }
 
               if (bytesLengthDownloaded > 64000) {
@@ -108,14 +154,9 @@ const
             })
           }
         )
-      req.on('error', e => {
-        file.close()
-        reject(e)
-      })
-      req.on('timeout', () => {
-        file.close()
-        reject(new Error('Unable to connect to : ' + fileUrl))
-      })
+      // before the answer: an error; while downloading: the download resumes
+      req.on('error', (e) => responded ? resume(e, canResume) : fail(e))
+      req.on('timeout', () => req.destroy(new Error('Unable to connect to : ' + fileUrl)))
       req.end()
     } catch (e) {
       reject(e)

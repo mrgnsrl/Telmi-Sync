@@ -106,7 +106,11 @@ const
     if (!fs.existsSync(storiesPath)) {
       return {stories: [], error:[]}
     }
-    const list = fs.readdirSync(storiesPath)
+    // only story folders: not the files of macOS (.DS_Store was taken for a corrupted story, and deleted) nor the
+    // hidden folders of a transfer or a move not finished (".name.partial", "name.moving")
+    const list = fs.readdirSync(storiesPath, {withFileTypes: true})
+      .filter((e) => e.isDirectory() && !e.name.startsWith('.') && !e.name.endsWith('.moving'))
+      .map((e) => e.name)
       .reduce(
         (acc, d) => {
           const md = readStoryMetadata(storiesPath, d)

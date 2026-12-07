@@ -35,6 +35,7 @@ const
       waiting[task] = (args[0] || []).map((x) => typeof x === 'string' ? x : (x.title || x.name || x.id || ''))
     } else if (!RETRYABLE.includes(task)) {
       errors.push({task, title: args[0] || '', error: args[1] || '', retryable: false})
+      errors.splice(0, Math.max(0, errors.length - 50)) // the 50 latest failures
     }
     return true
   },

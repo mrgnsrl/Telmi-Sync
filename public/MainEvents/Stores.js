@@ -8,14 +8,19 @@ import * as path from 'path'
 import {rmDirectory, rmFile} from './Helpers/Files.js'
 import {parseStoreResponse} from './Helpers/StoreData.js'
 import {buildSeasonAudioList, episodeId, makeRecord, planSeasonPacks, planToBuild} from './Helpers/PodcastSeasons.js'
-import {getStoriesPath} from './Helpers/AppPaths.js'
-import {readStories} from './Helpers/Stories.js'
 import {getTelmiSyncParams} from './Helpers/TelmiSyncParams.js'
 import {isPodcastStore} from './Helpers/PodcastSources.js'
 import {logger} from './Helpers/Logs.js'
+import {readJson, writeJson} from './Helpers/JsonFiles.js'
+import {getLibraryLocation} from './Helpers/AppPaths.js'
 import {RETRYABLE, dismissError, setFailedProvider, tasksSnapshot} from './Helpers/TasksRegistry.js'
 
 const log = logger('downloads')
+const corrupt = (aside) => log.error('Unreadable file kept aside: ' + aside)
+const readStoresJson = (name, fallback) => readJson(getStoresPath(name), fallback, corrupt)
+// the library is on a disk that is not plugged in: nothing is downloaded or built (it would go to the
+// internal disk, and every followed pack would be built again there)
+const libraryMissing = () => getLibraryLocation().missing === true
 
 const SEASON_PACKS_FILE = 'season-packs.json'
 // Podcasts followed automatically: their season packs are created and updated in the background,
@@ -52,39 +57,26 @@ const RETRY_DELAY = 5000
 
 const
   readSeasonPacks = () => {
-    try {
-      const data = JSON.parse(fs.readFileSync(getStoresPath(SEASON_PACKS_FILE)).toString('utf8'))
-      return typeof data.packs === 'object' && data.packs !== null ? data.packs : {}
-    } catch (e) {
-      return {}
-    }
+    const data = readStoresJson(SEASON_PACKS_FILE, {})
+    return data && typeof data.packs === 'object' && data.packs !== null ? data.packs : {}
   },
   writeSeasonPack = (key, record) => {
     const packs = readSeasonPacks()
     packs[key] = record
-    fs.writeFileSync(getStoresPath(SEASON_PACKS_FILE), JSON.stringify({packs}))
+    writeJson(getStoresPath(SEASON_PACKS_FILE), {packs})
   }
 
 const
   readFollows = () => {
-    try {
-      const data = JSON.parse(fs.readFileSync(getStoresPath(FOLLOWS_FILE)).toString('utf8'))
-      return typeof data.follows === 'object' && data.follows !== null ? data.follows : {}
-    } catch (e) {
-      return {}
-    }
+    const data = readStoresJson(FOLLOWS_FILE, {})
+    return data && typeof data.follows === 'object' && data.follows !== null ? data.follows : {}
   },
-  writeFollows = (follows) => fs.writeFileSync(getStoresPath(FOLLOWS_FILE), JSON.stringify({follows})),
+  writeFollows = (follows) => writeJson(getStoresPath(FOLLOWS_FILE), {follows}),
   // uuids of the packs built automatically: new ones go to the consoles by themselves
   addAutoPack = (uuid) => {
-    let uuids = []
-    try {
-      uuids = JSON.parse(fs.readFileSync(getStoresPath(AUTO_PACKS_FILE)).toString('utf8')).uuids || []
-    } catch (e) {
-      uuids = []
-    }
+    const data = readStoresJson(AUTO_PACKS_FILE, {}), uuids = data && Array.isArray(data.uuids) ? data.uuids : []
     if (!uuids.includes(uuid)) {
-      fs.writeFileSync(getStoresPath(AUTO_PACKS_FILE), JSON.stringify({uuids: [...uuids, uuid]}))
+      writeJson(getStoresPath(AUTO_PACKS_FILE), {uuids: [...uuids, uuid]})
     }
   }
 
@@ -112,11 +104,8 @@ function mainEventStores(mainWindow) {
         }
       ]
 
-      if (!fs.existsSync(storesPath)) {
-        fs.writeFileSync(storesPath, JSON.stringify({stores: defaultStores}))
-      }
-
-      const jsonStores = JSON.parse(fs.readFileSync(storesPath).toString('utf8'))
+      const read = readStoresJson('stores.json', null)
+      const jsonStores = read && Array.isArray(read.stores) ? read : {stores: []}
 
       if (!defaultStores.filter((store) => jsonStores.stores.find((s) => store.url === s.url) === undefined).length) {
         return mainWindow.webContents.send('stores-data', jsonStores.stores)
@@ -129,7 +118,7 @@ function mainEventStores(mainWindow) {
           deletable: true
         }))
       ]
-      fs.writeFileSync(storesPath, JSON.stringify({stores: newStores}))
+      writeJson(storesPath, {stores: newStores})
       mainWindow.webContents.send('stores-data', newStores)
     }
   )
@@ -140,18 +129,11 @@ function mainEventStores(mainWindow) {
       if (checkStore(store)) {
         const
           storesPath = getStoresPath('stores.json'),
-          storesContent = fs.existsSync(storesPath) ? JSON.parse(fs.readFileSync(storesPath).toString('utf8')) : {}
+          read = readStoresJson('stores.json', null),
+          stores = read && Array.isArray(read.stores) ? read.stores : []
 
-        if (storesContent.stores.find((s) => s.url === store.url) === undefined) {
-          fs.writeFileSync(
-            storesPath,
-            JSON.stringify({
-              stores: [
-                ...storesContent.stores,
-                store
-              ]
-            })
-          )
+        if (stores.find((s) => s.url === store.url) === undefined) {
+          writeJson(storesPath, {stores: [...stores, store]})
           ipcMain.emit('stores-get')
         }
       }
@@ -163,16 +145,9 @@ function mainEventStores(mainWindow) {
       if (checkStore(store)) {
         const storesPath = getStoresPath('stores.json')
 
-        if (fs.existsSync(storesPath)) {
-          fs.writeFileSync(
-            storesPath,
-            JSON.stringify({
-              stores: JSON
-                .parse(fs.readFileSync(storesPath).toString('utf8'))
-                .stores
-                .map((s) => s.url !== store.url ? s : store)
-            })
-          )
+        const read = readStoresJson('stores.json', null)
+        if (read && Array.isArray(read.stores)) {
+          writeJson(storesPath, {stores: read.stores.map((s) => s.url !== store.url ? s : store)})
         }
       }
     }
@@ -183,16 +158,9 @@ function mainEventStores(mainWindow) {
       if (checkStore(store)) {
         const storesPath = getStoresPath('stores.json')
 
-        if (fs.existsSync(storesPath)) {
-          fs.writeFileSync(
-            storesPath,
-            JSON.stringify({
-              stores: JSON
-                .parse(fs.readFileSync(storesPath).toString('utf8'))
-                .stores
-                .filter((s) => s.url !== store.url)
-            })
-          )
+        const read = readStoresJson('stores.json', null)
+        if (read && Array.isArray(read.stores)) {
+          writeJson(storesPath, {stores: read.stores.filter((s) => s.url !== store.url)})
         }
 
         ipcMain.emit('stores-get')
@@ -207,7 +175,8 @@ function mainEventStores(mainWindow) {
         requestJsonOrXml(store.url, {})
           .then((response) => mainWindow.webContents.send('store-remote-data', parseStoreResponse(response)))
           .catch((e) => {
-            console.log(e.toString())
+            log.warn('Store unreachable ' + store.url + ': ' + formatError(e))
+            mainWindow.webContents.send('store-remote-data', null, formatError(e))
           })
       }
     }
@@ -215,8 +184,8 @@ function mainEventStores(mainWindow) {
 
   // Downloads that fail are tried again by themselves (MAX_ATTEMPTS in all), a few seconds later; the ones that
   // still fail are kept for the "Retry" button (<task>-retry).
-  let downloadTaskRunning = null, downloadQueue = [], downloadFailed = [], downloadCancelled = false
-  let buildTaskRunning = null, buildFailed = null, buildCancelled = false
+  let downloadTaskRunning = null, downloadQueue = [], downloadFailed = [], downloadCancelled = false, downloadRetryTimer = null
+  let buildTaskRunning = null, buildFailed = null, buildCancelled = false, buildRetryTimer = null
   let downloadCurrent = null, buildCurrent = null, seasonActive = null
 
   // "Téléchargements" tab (Helpers/TasksRegistry.js): the failed downloads that can be retried come from here
@@ -229,9 +198,11 @@ function mainEventStores(mainWindow) {
     sendDownloads = () => mainWindow.webContents.send('downloads-data', tasksSnapshot()),
     // what is not finished yet (current ones included) and what failed, written at each step
     persistQueues = () => {
+      // an item waiting for its retry is both "current" and in the queue: kept once
+      const once = (items) => items.filter((it, k) => items.findIndex((x) => (x.key || x.title) === (it.key || it.title)) === k)
       try {
-        fs.writeFileSync(getStoresPath(QUEUE_FILE), JSON.stringify({
-          downloads: [...(downloadCurrent !== null ? [downloadCurrent] : []), ...downloadQueue].map((st) => ({...st, attempt: 1})),
+        writeJson(getStoresPath(QUEUE_FILE), ({
+          downloads: once([...(downloadCurrent !== null ? [downloadCurrent] : []), ...downloadQueue]).map((st) => ({...st, attempt: 1})),
           build: buildCurrent,
           // the season build running, then those waiting their turn (other podcasts)
           seasons: [
@@ -243,7 +214,7 @@ function mainEventStores(mainWindow) {
               items: [...(seasonActive.current ? [seasonActive.current] : []), ...seasonActive.queue]
             }]),
             ...seasonPending.map((j) => ({storeUrl: j.storeUrl, storeInfo: j.storeInfo, options: j.options, auto: j.auto, items: j.items}))
-          ].map((j) => ({...j, items: j.items.map((it) => ({...it, attempt: 1}))})),
+          ].map((j) => ({...j, items: once(j.items).map((it) => ({...it, attempt: 1}))})),
           failed: {downloads: downloadFailed, build: buildFailed, seasons: seasonFailed}
         }))
       } catch (e) {
@@ -280,11 +251,12 @@ function mainEventStores(mainWindow) {
       return ipcMain.emit('local-stories-get')
     }
 
-    if (diskFull()) {
-      // not enough space: everything waiting goes to the failed list ("Retry" once space is freed)
-      downloadFailed.push(...downloadQueue.splice(0).map((st) => ({...st, attempt: 1, error: 'disk-full'})))
-      log.error('Disk almost full: downloads stopped')
-      notify('store-download-error', '', 'disk-full')
+    if (diskFull() || libraryMissing()) {
+      // not enough space, or the library disk unplugged: everything waiting goes to the failed list ("Retry" later)
+      const reason = libraryMissing() ? 'library-missing' : 'disk-full'
+      downloadFailed.push(...downloadQueue.splice(0).map((st) => ({...st, attempt: 1, error: reason})))
+      log.error((reason === 'disk-full' ? 'Disk almost full' : 'Library disk not plugged in') + ': downloads stopped')
+      notify('store-download-error', '', reason)
       return runDownload()
     }
     const story = downloadQueue.shift()
@@ -312,8 +284,13 @@ function mainEventStores(mainWindow) {
           const attempt = story.attempt || 1
           if (!downloadCancelled && attempt < MAX_ATTEMPTS) {
             log.warn('Download failed, retrying (' + attempt + '/' + MAX_ATTEMPTS + '): ' + story.title + ' — ' + failure)
-            downloadQueue.push({...story, attempt: attempt + 1})
-            return setTimeout(runDownload, RETRY_DELAY)
+            const again = {...story, attempt: attempt + 1}
+            downloadQueue.unshift(again)
+            downloadRetryTimer = setTimeout(() => {
+              downloadRetryTimer = null
+              runDownload()
+            }, RETRY_DELAY)
+            return
           }
           log.error('Download failed after ' + attempt + ' attempt(s): ' + story.title + ' — ' + failure)
           downloadFailed.push({...story, attempt: 1, error: failure})
@@ -342,6 +319,13 @@ function mainEventStores(mainWindow) {
   ipcMain.on(
     'store-download-cancel',
     async () => {
+      if (downloadRetryTimer !== null) {
+        // cancelled while waiting for its retry: that one is dropped, the next ones go on
+        clearTimeout(downloadRetryTimer)
+        downloadRetryTimer = null
+        downloadQueue.shift()
+        return runDownload()
+      }
       if (downloadTaskRunning !== null) {
         downloadCancelled = true
         downloadTaskRunning.process.kill()
@@ -351,9 +335,12 @@ function mainEventStores(mainWindow) {
 
 
   const runBuild = (audioList, attempt) => {
-    if (diskFull()) {
-      buildFailed = {...audioList, error: 'disk-full'}
-      notify('store-build-error', audioList.title, 'disk-full')
+    if (diskFull() || libraryMissing()) {
+      const reason = libraryMissing() ? 'library-missing' : 'disk-full'
+      buildFailed = {...audioList, error: reason}
+      buildCurrent = null
+      buildTaskRunning = null
+      notify('store-build-error', audioList.title, reason)
       notify('store-build-task', '', '', 0, 0)
       return
     }
@@ -388,7 +375,12 @@ function mainEventStores(mainWindow) {
         }
         if (failure !== null) {
           if (!buildCancelled && attempt < MAX_ATTEMPTS) {
-            return setTimeout(() => runBuild(audioList, attempt + 1), RETRY_DELAY)
+            log.warn('Pack build failed, retrying (' + attempt + '/' + MAX_ATTEMPTS + '): ' + audioList.title + ' — ' + failure)
+            buildRetryTimer = setTimeout(() => {
+              buildRetryTimer = null
+              runBuild(audioList, attempt + 1)
+            }, RETRY_DELAY)
+            return
           }
           log.error('Pack build failed: ' + audioList.title + ' — ' + failure)
           buildFailed = {...audioList, error: failure}
@@ -414,6 +406,14 @@ function mainEventStores(mainWindow) {
   ipcMain.on(
     'store-build-cancel',
     async () => {
+      if (buildRetryTimer !== null) {
+        clearTimeout(buildRetryTimer)
+        buildRetryTimer = null
+        buildCurrent = null
+        buildTaskRunning = null
+        notify('store-build-task', '', '', 0, 0)
+        return
+      }
       if (buildTaskRunning !== null) {
         buildCancelled = true
         buildTaskRunning.process.kill()
@@ -493,12 +493,13 @@ function mainEventStores(mainWindow) {
       return onDone()
     }
 
-    if (diskFull()) {
+    if (diskFull() || libraryMissing()) {
+      const reason = libraryMissing() ? 'library-missing' : 'disk-full'
       const stopped = [...queue.splice(0).map((it) => ({storeUrl, storeInfo, planItem: {...it, attempt: 1}, options, title: it.title})),
         ...seasonPending.splice(0).flatMap((j) => j.items.map((it) => ({storeUrl: j.storeUrl, storeInfo: j.storeInfo, planItem: {...it, attempt: 1}, options: j.options, title: it.title})))]
-      seasonFailed.push(...stopped.map((f) => ({...f, error: 'disk-full'})))
-      log.error('Disk almost full: season packs stopped')
-      notify('season-packs-build-error', '', 'disk-full')
+      seasonFailed.push(...stopped.map((f) => ({...f, error: reason})))
+      log.error((reason === 'disk-full' ? 'Disk almost full' : 'Library disk not plugged in') + ': season packs stopped')
+      notify('season-packs-build-error', '', reason)
       return runSeasonBuild(storeUrl, storeInfo, queue, options, auto, onDone)
     }
     const
@@ -583,6 +584,9 @@ function mainEventStores(mainWindow) {
     if (autoRunning) {
       return setTimeout(() => autoUpdate(onlyUrl), 30000)
     }
+    if (libraryMissing()) {
+      return log.warn('Automatic download skipped: the library disk is not plugged in')
+    }
     autoRunning = true
     try {
       for (const [storeUrl, follow] of Object.entries(autoFollows())) {
@@ -594,10 +598,11 @@ function mainEventStores(mainWindow) {
           if (!parsed || parsed.audioList !== true || !Array.isArray(parsed.data)) {
             continue
           }
+          // localUuids null: a pack the parent deleted from the computer (sent to the console to save room) is not
+          // built again by itself, only when new episodes come (the "Podcasts" page still offers to rebuild it)
           const
-            localUuids = readStories(getStoriesPath()).stories.map((s) => s.uuid).filter((u) => typeof u === 'string'),
             options = follow.options || {},
-            queue = planToBuild(seasonPlan(storeUrl, parsed.store, parsed.data, localUuids, options))
+            queue = planToBuild(seasonPlan(storeUrl, parsed.store, parsed.data, null, options))
           if (queue.length) {
             log.info('Automatic download: ' + queue.length + ' pack(s) to build for ' + (parsed.store.title || storeUrl))
             enqueueSeason(storeUrl, parsed.store, queue, options, true)
@@ -615,10 +620,8 @@ function mainEventStores(mainWindow) {
   }
   // Telmi Sync opened again: what was not finished starts again, and the failed ones are listed again
   const resumeQueues = () => {
-    let saved = null
-    try {
-      saved = JSON.parse(fs.readFileSync(getStoresPath(QUEUE_FILE)).toString('utf8'))
-    } catch (e) {
+    const saved = readStoresJson(QUEUE_FILE, null)
+    if (saved === null || typeof saved !== 'object') {
       return
     }
     const failed = saved.failed || {}

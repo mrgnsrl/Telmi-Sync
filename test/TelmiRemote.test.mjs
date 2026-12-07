@@ -183,3 +183,64 @@ test('pairing then signed requests and checked uploads', async () => {
   assert.deepEqual(await getParameters(signed), {audioVolumeMax: 0.5})
   close(server)
 })
+
+const mockConsoleV4 = (token, freeSpace) => {
+  const files = new Map(), calls = []
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x')
+    const send = (code, obj) => { res.writeHead(code, {'Content-Type': 'application/json'}); res.end(JSON.stringify(obj)) }
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => {
+      if (url.pathname === '/api/info') {
+        const used = [...files.values()].reduce((a, b) => a + b.length, 0)
+        return send(200, {telmiRemote: 4, name: 'Salon', freeSpace: freeSpace - used})
+      }
+      if (req.headers['x-telmi-token'] !== token) return send(401, {error: 'bad access code'})
+      calls.push(req.method + ' ' + url.pathname)
+      if (url.pathname === '/api/upload') { files.set(url.searchParams.get('path'), Buffer.concat(chunks)); return send(200, {ok: true}) }
+      if (url.pathname === '/api/item' && req.method === 'DELETE') {
+        const p = url.searchParams.get('path'), keys = [...files.keys()].filter((k) => k.startsWith(p + '/'))
+        if (!keys.length) return send(404, {error: 'not found'})
+        keys.forEach((k) => files.delete(k))
+        return send(200, {ok: true})
+      }
+      if (url.pathname === '/api/move' && req.method === 'PUT') {
+        const from = url.searchParams.get('from'), to = url.searchParams.get('to')
+        ;[...files.keys()].filter((k) => k.startsWith(to + '/')).forEach((k) => files.delete(k))
+        ;[...files.keys()].filter((k) => k.startsWith(from + '/')).forEach((k) => { files.set(to + k.slice(from.length), files.get(k)); files.delete(k) })
+        return send(200, {ok: true})
+      }
+      send(404, {error: 'nf'})
+    })
+  })
+  return {server, files, calls}
+}
+
+const makeStory = (size) => {
+  const story = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'story-')), 'Conte')
+  fs.mkdirSync(path.join(story, 'audios'), {recursive: true})
+  fs.writeFileSync(path.join(story, 'nodes.json'), '{}')
+  fs.writeFileSync(path.join(story, 'audios', 'a.mp3'), Buffer.alloc(size, 1))
+  return story
+}
+
+test('telmiRemote 4: sent under a hidden name, then moved in place', async () => {
+  const {server, files, calls} = mockConsoleV4('123456', 500e6), port = await listen(server)
+  files.set('Stories/Conte/old.mp3', Buffer.from('old'))
+  files.set('Stories/.Conte.partial/junk.mp3', Buffer.from('cut'))
+  await transferStory({hostname: '127.0.0.1', port, token: '123456'}, makeStory(1000))
+  assert.deepEqual([...files.keys()].sort(), ['Stories/Conte/audios/a.mp3', 'Stories/Conte/nodes.json'])
+  assert.ok(calls.some((c) => c === 'PUT /api/upload') && calls[calls.length - 1] === 'PUT /api/move')
+  close(server)
+})
+
+test('no room on the console: clean error, nothing sent', async () => {
+  const {server, files} = mockConsoleV4('123456', 25e6), port = await listen(server)
+  await assert.rejects(
+    transferStory({hostname: '127.0.0.1', port, token: '123456'}, makeStory(10e6)),
+    (e) => e.local === true && /^disk-full-error : console/.test(e.message)
+  )
+  assert.equal(files.size, 0)
+  close(server)
+})

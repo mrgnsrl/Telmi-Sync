@@ -4,6 +4,7 @@ import * as path from 'path'
 import runProcess from './Processes/RunProcess.js'
 import {getLibraryLocation, setLibraryLocation, setTmpLocation} from './Helpers/AppPaths.js'
 import {LOGS_DIR, clearLogs, logger, readLogs} from './Helpers/Logs.js'
+import {tasksSnapshot} from './Helpers/TasksRegistry.js'
 
 const log = logger('library')
 
@@ -50,6 +51,13 @@ function mainEventLibrary(mainWindow) {
   // root: new folder (null = default place); move: bring the current stories and music along
   ipcMain.on('library-move', (event, root, move) => {
     const from = getLibraryLocation().current, to = root === null ? getLibraryLocation().default : root
+    // a download or a build writes in the library and its temporary folder: moving it now would break both
+    const busy = tasksSnapshot().running
+    if (move && busy.length) {
+      log.warn('Library not moved: ' + busy.length + ' task(s) running')
+      mainWindow.webContents.send('library-move-error', path.basename(to), 'library-busy')
+      return mainWindow.webContents.send('library-move-task', '', '', 0, 0)
+    }
     log.info('Library location: ' + from + ' -> ' + to + (move ? ' (moving the content)' : ''))
     if (!move || path.resolve(from) === path.resolve(to)) {
       setLibraryLocation(root)
