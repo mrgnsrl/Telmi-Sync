@@ -494,7 +494,7 @@ const fr = {
   'wifi-mode-hours': 'Seulement sur une plage horaire',
   'wifi-hours-start': 'Plage Wi-Fi : début',
   'wifi-hours-end': 'Plage Wi-Fi : fin',
-  'wifi-quick-menu-help': 'Sur la console, START + SELECT maintenus 3 secondes ouvrent un menu pour allumer ou couper le Wi-Fi à la main.',
+  'wifi-quick-menu-help': 'Sur la console, START + SELECT maintenus 3 secondes ouvrent un menu pour allumer le Wi-Fi (10 minutes, plus longtemps si Telmi Sync l\'utilise) ou le couper.',
   'wifi-pair': 'Appairer',
   'wifi-pair-why': 'Échanges signés avec la console, sans code d\'accès en clair sur le réseau',
   'wifi-pair-help': 'La console affiche un code à 6 chiffres en bas de son écran pendant 2 minutes. Tapez-le ici.',
@@ -567,6 +567,7 @@ const fr = {
   'logs-open-folder': 'Ouvrir le dossier',
   'logs-clear': 'Vider',
   'logs-empty': 'Rien dans le journal.',
+  'wifi-mode-boot': '3 minutes à l\'allumage, puis à la demande (recommandé, économise la batterie)',
 }
 
 export default fr

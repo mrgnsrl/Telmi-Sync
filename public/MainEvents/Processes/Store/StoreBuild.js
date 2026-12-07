@@ -6,7 +6,7 @@ import {convertAudios} from '../Import/Helpers/AudioFile.js'
 import {getTelmiSyncParams} from '../Helpers/TelmiSyncParams.js'
 import {getStoriesPath, getTmpPath, initTmpPath} from '../Helpers/AppPaths.js'
 import {piperTTS} from '../BinFiles/PiperTTSCommand.js'
-import {audioMeanVolume} from '../BinFiles/FFmpegCommand.js'
+import {audioMeanVolume, convertAudioToMp3} from '../BinFiles/FFmpegCommand.js'
 import {runConcurrentPool} from '../Helpers/ConcurrencyPool.js'
 import {generateDirNameStory} from '../../Helpers/Stories.js'
 import {createPathDirectories, rmDirectory} from '../../Helpers/Files.js'
@@ -134,12 +134,18 @@ const
         return
       }
       const url = urls[next++], dst = path.join(tmpFolder, 'dl-' + Date.now().toString(36) + '-' + (n++))
+      // each episode is converted as soon as it is downloaded, and the original removed: the disk only ever holds
+      // DOWNLOADS_IN_PARALLEL original files, not the whole season before conversion
       downloadFile(url, dst, () => {})
+        .then(() => convertAudioToMp3(dst, dst + '.mp3', false, false))
         .then(() => {
-          dstAudios[url] = dst
+          dstAudios[url] = dst + '.mp3'
         })
         .catch(() => {
           errorDownload.push(byUrl.get(url))
+        })
+        .finally(() => {
+          fs.rmSync(dst, {force: true})
         })
         .finally(() => {
           process.stdout.write('*downloading-files*' + (index++) + '*' + countFiles + '*')
@@ -515,12 +521,24 @@ function main(jsonPath) {
                           }),
                           {srcStories: [], dstStories: []}
                         ),
-                        srcAudio = [...ttsAudio.srcTts, ...storiesAudio.srcStories],
-                        dstAudio = [...ttsAudio.dstTts, ...storiesAudio.dstStories]
+                        // episodes are already converted: moved into the pack (copied when used twice)
+                        useCount = storiesAudio.srcStories.reduce((acc, src) => ({...acc, [src]: (acc[src] || 0) + 1}), {})
+                      storiesAudio.srcStories.forEach((src, i) => {
+                        const dst = storiesAudio.dstStories[i]
+                        if (--useCount[src] === 0) {
+                          try {
+                            fs.renameSync(src, dst)
+                            return
+                          } catch (e) {
+                            // other disk: copy
+                          }
+                        }
+                        fs.copyFileSync(src, dst)
+                      })
 
                       convertAudios(
-                        srcAudio,
-                        dstAudio,
+                        ttsAudio.srcTts,
+                        ttsAudio.dstTts,
                         index,
                         countFiles,
                         (index) => {

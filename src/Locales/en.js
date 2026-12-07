@@ -495,7 +495,7 @@ const en = {
   'wifi-mode-hours': 'Only during some hours',
   'wifi-hours-start': 'Wi-Fi hours: start',
   'wifi-hours-end': 'Wi-Fi hours: end',
-  'wifi-quick-menu-help': 'On the console, holding START + SELECT for 3 seconds opens a menu to switch the Wi-Fi on or off by hand.',
+  'wifi-quick-menu-help': 'On the console, holding START + SELECT for 3 seconds opens a menu to switch the Wi-Fi on (10 minutes, longer while Telmi Sync uses it) or off.',
   'wifi-pair': 'Pair',
   'wifi-pair-why': 'Signed exchanges with the console, no access code in clear on the network',
   'wifi-pair-help': 'The console shows a 6-digit code at the bottom of its screen for 2 minutes. Type it here.',
@@ -568,6 +568,7 @@ const en = {
   'logs-open-folder': 'Open the folder',
   'logs-clear': 'Clear',
   'logs-empty': 'Nothing in the log.',
+  'wifi-mode-boot': '3 minutes at power-on, then on demand (recommended, saves battery)',
 }
 
 export default en

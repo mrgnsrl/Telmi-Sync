@@ -48,7 +48,7 @@ const DEFAULT_PARAMETERS = {
   dailyLimitMinutesWeekend: -1,
   dailyLimitMinutesHoliday: -1,
   holidaysZone: '',
-  wifiMode: 0,
+  wifiMode: 3,
   wifiHoursStart: 0,
   wifiHoursEnd: 0,
   nightLightMinutes: 30

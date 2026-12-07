@@ -324,8 +324,9 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
                 <InputSelect label={getLocale('wifi-mode')}
                              key="wifi-mode"
                              id="wifi-mode"
-                             defaultValue={String(parameters.wifiMode || 0)}
+                             defaultValue={String(Number.isInteger(parameters.wifiMode) ? parameters.wifiMode : 3)}
                              options={[
+                               {value: '3', text: getLocale('wifi-mode-boot')},
                                {value: '0', text: getLocale('wifi-mode-always')},
                                {value: '1', text: getLocale('wifi-mode-charging')},
                                {value: '2', text: getLocale('wifi-mode-hours')}
@@ -471,7 +472,7 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
                                          quietHoursEndHoliday: timeToMinutesOrSame(values[35]),
                                          holidaysZone: String(values[36] || ''),
                                          nightLightMinutes: parseInt(values[37], 10) || 30,
-                                         wifiMode: parseInt(values[38], 10) || 0,
+                                         wifiMode: Number.isInteger(parseInt(values[38], 10)) ? parseInt(values[38], 10) : 3,
                                          wifiHoursStart: timeToMinutes(values[39]),
                                          wifiHoursEnd: timeToMinutes(values[40])
                                        })
