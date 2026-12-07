@@ -10,7 +10,7 @@ import styles from './Downloads.module.scss'
 const
   {ipcRenderer} = window.require('electron'),
   // copies to the SD card and its update cannot be stopped halfway
-  NOT_CANCELLABLE = ['stories-transfer', 'musics-transfer', 'telmios-update']
+  NOT_CANCELLABLE = ['stories-transfer', 'musics-transfer', 'telmios-update', 'free-music-download']
 
 // Downloads tab: what is running and waiting, and the downloads that failed (no history of the others).
 function Downloads() {

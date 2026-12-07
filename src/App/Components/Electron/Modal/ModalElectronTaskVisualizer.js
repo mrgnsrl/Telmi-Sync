@@ -15,7 +15,7 @@ const
   // for what still failed after the automatic attempts (<task>-retry in the main process)
   DOWNLOAD_TASKS = ['store-download', 'store-build', 'season-packs-build'],
   // transfers too start in the corner card (and show in the Téléchargements tab), but have nothing to retry
-  BACKGROUND_TASKS = [...DOWNLOAD_TASKS, 'stories-transfer', 'musics-transfer', 'stories-transfer-wifi', 'music-transfer-wifi', 'telmios-update', 'telmios-wifi-update']
+  BACKGROUND_TASKS = [...DOWNLOAD_TASKS, 'stories-transfer', 'musics-transfer', 'stories-transfer-wifi', 'music-transfer-wifi', 'telmios-update', 'telmios-wifi-update', 'free-music-download']
 
 function ModalElectronTaskVisualizer({taskName, dataSent, onClose, taskCancellable}) {
   const

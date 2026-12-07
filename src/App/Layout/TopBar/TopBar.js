@@ -8,6 +8,8 @@ import {routeStudio} from '../../Modules/Studio/Routes.js'
 import {routeRSSFeed} from '../../Modules/RSSFeed/Routes.js'
 import {routeAndroidApp} from '../../Modules/AndroidApp/Routes.js'
 import {routeDownloads} from '../../Modules/Downloads/Routes.js'
+import {routeFreeMusic} from '../../Modules/FreeMusic/Routes.js'
+import ButtonIconTextMusic from '../../Components/Buttons/IconsTexts/ButtonIconTextMusic.js'
 import {useElectronEmitter, useElectronListener} from '../../Components/Electron/Hooks/UseElectronEvent.js'
 import ButtonIconTextDownload from '../../Components/Buttons/IconsTexts/ButtonIconTextDownload.js'
 
@@ -75,6 +77,10 @@ function TopBar({currentModule}) {
                                                                       route={routeStudio}
                                                                       currentModule={currentModule}
                                                                       clickable={false}/>}
+        <TopButtonNavigation buttonComponent={ButtonIconTextMusic}
+                             text={getLocale('free-music')}
+                             route={routeFreeMusic}
+                             currentModule={currentModule}/>
         <TopButtonNavigation buttonComponent={ButtonIconTextDownload}
                              text={getLocale('downloads') + (downloadsCount ? ' (' + downloadsCount + ')' : '') + (downloads.failed.length ? ' ⚠' : '')}
                              route={routeDownloads}

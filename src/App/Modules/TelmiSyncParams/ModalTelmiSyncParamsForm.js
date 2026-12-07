@@ -7,6 +7,7 @@ import ButtonsContainer from '../../Components/Buttons/ButtonsContainer.js'
 import ButtonIconTextCheck from '../../Components/Buttons/IconsTexts/ButtonIconTextCheck.js'
 import InputSelect from '../../Components/Form/Input/InputSelect.js'
 import InputSwitch from '../../Components/Form/Input/InputSwitch.js'
+import InputText from '../../Components/Form/Input/InputText.js'
 import {seasonPackLabels} from '../Stores/Store/AudioList/SeasonPackLabels.js'
 import ModalTitle from '../../Components/Modal/ModalTitle.js'
 import ModalContent from '../../Components/Modal/ModalContent.js'
@@ -22,7 +23,8 @@ function ModalTelmiSyncParamsForm({onClose}) {
     inputRef0 = useRef(),
     inputRef1 = useRef(),
     autoDownloadRef = useRef(),
-    backgroundRef = useRef()
+    backgroundRef = useRef(),
+    jamendoRef = useRef()
 
   useEffect(
     () => {
@@ -75,6 +77,15 @@ function ModalTelmiSyncParamsForm({onClose}) {
                          id="downloads-in-background"
                          defaultValue={params.downloadsInBackground !== false}
                          ref={backgroundRef}/>
+            <InputText label={getLocale('jamendo-client-id')}
+                       key="jamendo-client-id"
+                       id="jamendo-client-id"
+                       type="text"
+                       defaultValue={params.jamendoClientId || ''}
+                       placeholder="ex. 1a2b3c4d"
+                       required={false}
+                       ref={jamendoRef}/>
+            <p>{getLocale('jamendo-client-id-help')}</p>
             <LibraryLocation/>
           </ModalContent>
           <ButtonsContainer>
@@ -86,7 +97,8 @@ function ModalTelmiSyncParamsForm({onClose}) {
                                        inputRef0,
                                        inputRef1,
                                        autoDownloadRef,
-                                       backgroundRef
+                                       backgroundRef,
+                                       jamendoRef
                                      ],
                                      (values) => {
                                        const piper = values[1].split('/')
@@ -96,6 +108,7 @@ function ModalTelmiSyncParamsForm({onClose}) {
                                            piper: {voice: piper[0], speaker: piper[1]},
                                            podcastsAutoDownload: values[2] === true,
                                            downloadsInBackground: values[3] === true,
+                                           jamendoClientId: String(values[4] || '').trim(),
                                            // texts of the packs built in the background, in the parent's language
                                            podcastsAutoOptions: {question: getLocale('which-story'), labels: seasonPackLabels(getLocale)}
                                          },

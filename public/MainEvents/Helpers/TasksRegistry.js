@@ -1,7 +1,7 @@
 // What the "Téléchargements" tab shows: downloads, pack builds and transfers (SD card and Wi-Fi), whatever window
 // started them. Fed by the progress messages the tasks already send to the window (<task>-task / -waiting / -error).
 const
-  TRACKED = /^(store-download|store-build|season-packs-build|stories-transfer|musics-transfer|stories-transfer-wifi|music-transfer-wifi|telmios-update|telmios-wifi-update)-(task|waiting|error)$/,
+  TRACKED = /^(store-download|store-build|season-packs-build|stories-transfer|musics-transfer|stories-transfer-wifi|music-transfer-wifi|telmios-update|telmios-wifi-update|free-music-download)-(task|waiting|error)$/,
   // these keep their failed items themselves (Stores.js) and can retry them
   RETRYABLE = ['store-download', 'store-build', 'season-packs-build'],
   running = {},

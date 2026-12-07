@@ -21,6 +21,7 @@ import mainEventAudio from './MainEvents/Audio.js'
 import mainEventFileManager from './MainEvents/FilesManager.js'
 import mainEventTableState from './MainEvents/TableState.js'
 import mainEventLibrary from './MainEvents/Library.js'
+import mainEventFreeMusic from './MainEvents/FreeMusic.js'
 import {logger} from './MainEvents/Helpers/Logs.js'
 import {trackTask, tasksSnapshot} from './MainEvents/Helpers/TasksRegistry.js'
 
@@ -90,6 +91,7 @@ function createWindow() {
   mainEventAudio(mainWindow)
   mainEventTableState(mainWindow)
   mainEventLibrary(mainWindow)
+  mainEventFreeMusic(mainWindow)
   mainEventServer(mainWindow)
 
   return mainWindow
