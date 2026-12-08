@@ -20,13 +20,12 @@ const GROUPS = [
   {key: 'consoles', tasks: ['stories-transfer', 'musics-transfer', 'stories-transfer-wifi', 'music-transfer-wifi', 'telmios-update', 'telmios-wifi-update']}
 ]
 
-function DownloadsGroup({group, running, waiting, failed}) {
+function DownloadsGroup({running, waiting, failed}) {
   const {getLocale} = useLocale()
   if (!running.length && !waiting.length && !failed.length) {
-    return null
+    return <p className={styles.empty}>{getLocale('downloads-empty')}</p>
   }
   return <section className={styles.section}>
-    <h2 className={styles.groupTitle}>{getLocale('downloads-group-' + group.key)}</h2>
     {
       running.length > 0 && <>
         <h3 className={styles.title}>{getLocale('downloads-running')}</h3>
@@ -87,33 +86,61 @@ function DownloadsGroup({group, running, waiting, failed}) {
   </section>
 }
 
-// Downloads tab: free space, then stories, music and transfers to the consoles, each with what is running and
-// waiting, and what failed (no history of the others).
+// tab kept when coming back to the page
+let lastTab = null
+
+// Downloads tab: one tab per kind (stories, music, transfers to the consoles) with what is running, waiting and
+// failed (no history of the others), and one for the free space of the disks.
 function Downloads() {
   const
     {getLocale} = useLocale(),
-    [downloads, setDownloads] = useState({running: [], waiting: [], failed: []})
+    [downloads, setDownloads] = useState({running: [], waiting: [], failed: []}),
+    [tab, setTabState] = useState(lastTab),
+    setTab = (t) => {
+      lastTab = t
+      setTabState(t)
+    }
 
   useElectronListener('downloads-data', (d) => setDownloads(d), [setDownloads])
   useElectronEmitter('downloads-get', [])
 
   const
-    empty = !downloads.running.length && !downloads.waiting.length && !downloads.failed.length,
     // a task not listed in a group (added later) still shows, with the transfers
-    groupOf = (task) => GROUPS.find((g) => g.tasks.includes(task)) || GROUPS[GROUPS.length - 1]
+    groupOf = (task) => GROUPS.find((g) => g.tasks.includes(task)) || GROUPS[GROUPS.length - 1],
+    lists = Object.fromEntries(GROUPS.map((g) => [g.key, {
+      running: downloads.running.filter((d) => groupOf(d.task) === g),
+      waiting: downloads.waiting.filter((d) => groupOf(d.task) === g),
+      failed: downloads.failed.filter((d) => groupOf(d.task) === g)
+    }])),
+    count = (key) => lists[key].running.length + lists[key].waiting.length + lists[key].failed.length,
+    // first visit: where something runs, otherwise where something failed
+    currentTab = tab !== null ? tab : (
+      (GROUPS.find((g) => lists[g.key].running.length || lists[g.key].waiting.length) ||
+        GROUPS.find((g) => lists[g.key].failed.length) || GROUPS[0]).key
+    )
 
   return <>
     <TopBar currentModule="Downloads"/>
     <AppContainer>
       <div className={styles.page}>
-        <StoragePanel/>
-        {empty && <p className={styles.empty}>{getLocale('downloads-empty')}</p>}
+        <div className={styles.tabs}>
+          {
+            GROUPS.map((g) => <button key={g.key}
+                                      className={currentTab === g.key ? styles.tabSelected : styles.tab}
+                                      onClick={() => setTab(g.key)}>
+              {getLocale('downloads-group-' + g.key)}
+              {count(g.key) > 0 && <span className={styles.tabCount}>{count(g.key)}</span>}
+              {lists[g.key].failed.length > 0 && <span className={styles.tabFailed} title={getLocale('downloads-failed', lists[g.key].failed.length)}>!</span>}
+            </button>)
+          }
+          <button className={currentTab === 'storage' ? styles.tabSelected : styles.tab} onClick={() => setTab('storage')}>
+            {getLocale('storage-title')}
+          </button>
+        </div>
         {
-          GROUPS.map((g) => <DownloadsGroup key={g.key}
-                                            group={g}
-                                            running={downloads.running.filter((d) => groupOf(d.task) === g)}
-                                            waiting={downloads.waiting.filter((d) => groupOf(d.task) === g)}
-                                            failed={downloads.failed.filter((d) => groupOf(d.task) === g)}/>)
+          currentTab === 'storage' ?
+            <StoragePanel/> :
+            <DownloadsGroup {...lists[currentTab]}/>
         }
       </div>
     </AppContainer>

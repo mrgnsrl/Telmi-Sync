@@ -145,3 +145,53 @@
 .storage-critical {
   background: $red;
 }
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.tab, .tabSelected {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  border-radius: 16px;
+  padding: 8px 20px;
+  font: inherit;
+  font-size: 20px;
+  font-weight: bold;
+  cursor: pointer;
+  color: inherit;
+  background: $white15;
+
+  &:hover {
+    background: $black20;
+  }
+}
+
+.tabSelected, .tabSelected:hover {
+  color: $purple;
+  background: $orange;
+}
+
+.tabCount {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 11px;
+  font-size: 14px;
+  background: $black20;
+}
+
+.tabFailed {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 14px;
+  line-height: 22px;
+  text-align: center;
+  color: $white;
+  background: $red;
+}
