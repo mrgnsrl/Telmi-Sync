@@ -36,18 +36,22 @@ const
       })
     })
   },
-  ffmpegAudioToMp3 = (srcFile, dstMp3, bitrate, maxVolume) => {
+  // options.fast: quicker encoder setting (LAME -q 7, about twice as fast, no audible difference for speech)
+  // options.mono: one channel (the console has one speaker), at most 96 kb/s: half the encoding time and the size
+  ffmpegAudioToMp3 = (srcFile, dstMp3, bitrate, maxVolume, options = {}) => {
     return new Promise((resolve, reject) => {
       rmFile(dstMp3)
       const stream = spawn(getFFmpegFilePath(), [
+        '-hide_banner',
         '-i', srcFile,
         '-map_metadata', '-1',
         '-map_chapters', '-1',
         '-vn',
         ...(maxVolume > 0 ? ['-af', 'volume=' + maxVolume + 'dB'] : []),
         '-ar', '44100',
-        '-ac', '2',
-        '-b:a', bitrate + 'k',
+        '-ac', options.mono ? '1' : '2',
+        '-b:a', (options.mono ? Math.min(bitrate, 96) : bitrate) + 'k',
+        ...(options.fast ? ['-compression_level', '7'] : []),
         dstMp3])
       let errors = ''
       stream.stderr.on('data', (d) => {
@@ -64,7 +68,7 @@ const
       })
     })
   },
-  convertAudioToMp3 = (srcFile, dstMp3, forceConverting, forceVolume) => {
+  convertAudioToMp3 = (srcFile, dstMp3, forceConverting, forceVolume, options = {}) => {
     return new Promise((resolve, reject) => {
       // the peak is only needed to raise the volume: otherwise a copy needs no decoding at all
       getAudioInfos(srcFile, forceVolume === true)
@@ -89,14 +93,15 @@ const
               srcFile,
               dstMp3,
               bitrate === 0 ? 192 : (bitrate < 64 ? 64 : (bitrate > 192 ? 192 : (Math.ceil(bitrate / 16) * 16))),
-              forceVolume ? maxVolume : 0
+              forceVolume ? maxVolume : 0,
+              options
             )
               .then(() => resolve())
               .catch((e) => reject(e))
           }
         })
         .catch(() => {
-          ffmpegAudioToMp3(srcFile, dstMp3, 192, 0)
+          ffmpegAudioToMp3(srcFile, dstMp3, 192, 0, options)
             .then(() => resolve())
             .catch((e) => reject(e))
         })

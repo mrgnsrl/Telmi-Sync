@@ -1,5 +1,6 @@
 import {fail, tolerateRejections} from '../Helpers/ProcessGuard.js'
 import fs from 'fs'
+import os from 'os'
 import path from 'path'
 import {getProcessParams} from '../Helpers/ProcessParams.js'
 import {convertCoverImage, convertStoryImage, convertStoryImages} from '../Import/Helpers/ImageFile.js'
@@ -170,30 +171,106 @@ const
     })
   }),
 
-  // Episodes are downloaded 4 at a time (podcast servers are slow per connection, not per client).
-  DOWNLOADS_IN_PARALLEL = 4,
-  downloadAudios = (srcAudios, index, countFiles, callback) => {
+  // Episodes: 6 downloads at a time (podcast servers are slow per connection, not per client), and the conversions
+  // run on their own as soon as a file is there, on every core but two (a download no longer waits for a conversion).
+  // An episode already in the previous version of the pack (sources.json) is taken from it: an update of a followed
+  // podcast only downloads the new episodes.
+  DOWNLOADS_IN_PARALLEL = 6,
+  CONVERSIONS_IN_PARALLEL = Math.max(2, Math.min(8, os.cpus().length - 2)),
+  limiter = (max) => {
+    let active = 0
+    const waiting = []
+    const next = () => {
+      if (active >= max || !waiting.length) {
+        return
+      }
+      active++
+      const {fn, resolve, reject} = waiting.shift()
+      fn().then(resolve, reject).finally(() => {
+        active--
+        next()
+      })
+    }
+    return (fn) => new Promise((resolve, reject) => {
+      waiting.push({fn, resolve, reject})
+      next()
+    })
+  },
+  stats = {reused: 0, converted: 0, startedAt: Date.now(), downloadsDoneAt: 0},
+  // set by main for the pack being built
+  build = {reuse: new Map(), convertOptions: {}},
+
+  // url -> file of a previous version of the pack (any folder of this uuid: the title may have changed)
+  previousEpisodes = (uuid) => {
+    const found = new Map()
+    packFoldersOf(uuid).forEach((dir) => {
+      try {
+        const sources = JSON.parse(fs.readFileSync(path.join(dir, 'audios', 'sources.json')).toString('utf8'))
+        Object.entries(sources).forEach(([file, url]) => {
+          const p = path.join(dir, 'audios', file)
+          if (!found.has(url) && fs.existsSync(p)) {
+            found.set(url, p)
+          }
+        })
+      } catch (e) {
+        // built before sources.json existed: everything is downloaded once more
+      }
+    })
+    return found
+  },
+  packFoldersOf = (uuid) => {
+    if (typeof uuid !== 'string' || uuid === '') {
+      return []
+    }
+    try {
+      const root = getStoriesPath()
+      return fs.readdirSync(root).filter((name) => name.endsWith('_' + uuid)).map((name) => path.join(root, name))
+    } catch (e) {
+      return []
+    }
+  },
+  // instant copy on APFS (clone), plain copy elsewhere
+  cloneFile = (src, dst) => fs.copyFileSync(src, dst, fs.constants.COPYFILE_FICLONE),
+
+  downloadAudios = (srcAudios, index, countFiles, callback, reuse = build.reuse, convertOptions = build.convertOptions) => {
     const
       urls = [...new Set(srcAudios.map((a) => a.download))],
       byUrl = new Map(srcAudios.map((a) => [a.download, a])),
       dstAudios = {},
       errorDownload = [],
-      reasons = []
-    let next = 0, done = 0, n = 0
+      reasons = [],
+      convert = limiter(CONVERSIONS_IN_PARALLEL),
+      download = limiter(DOWNLOADS_IN_PARALLEL)
+    let done = 0, n = 0
     if (!urls.length) {
       return callback(index, dstAudios, errorDownload)
     }
-    const start = () => {
-      if (next >= urls.length) {
-        return
+    const finished = () => {
+      process.stdout.write('*downloading-files*' + (index++) + '*' + countFiles + '*')
+      if (++done === urls.length) {
+        index += srcAudios.length - urls.length // duplicates count as done
+        stats.downloadsDoneAt = Date.now()
+        return callback(index, dstAudios, errorDownload, reasons)
       }
-      const url = urls[next++], dst = path.join(tmpFolder, 'dl-' + Date.now().toString(36) + '-' + (n++))
-      // each episode is converted as soon as it is downloaded, and the original removed: the disk only ever holds
-      // DOWNLOADS_IN_PARALLEL original files, not the whole season before conversion
-      downloadFile(url, dst, () => {})
-        .then(() => convertAudioToMp3(dst, dst + '.mp3', false, false))
+    }
+    urls.forEach((url) => {
+      const dst = path.join(tmpFolder, 'dl-' + Date.now().toString(36) + '-' + (n++))
+      if (reuse.has(url)) {
+        try {
+          cloneFile(reuse.get(url), dst + '.mp3')
+          dstAudios[url] = dst + '.mp3'
+          stats.reused++
+          return finished()
+        } catch (e) {
+          // the previous file is gone: downloaded
+        }
+      }
+      // converted as soon as downloaded, and the original removed: the disk only holds the files being converted
+      download(() => downloadFile(url, dst, () => {}))
+        .then(() => convert(() => convertAudioToMp3(dst, dst + '.mp3', false, false, convertOptions)))
         .then(() => {
           dstAudios[url] = dst + '.mp3'
+          stats.converted++
         })
         .catch((e) => {
           const episode = byUrl.get(url), reason = formatError(e)
@@ -203,19 +280,9 @@ const
         })
         .finally(() => {
           fs.rmSync(dst, {force: true})
+          finished()
         })
-        .finally(() => {
-          process.stdout.write('*downloading-files*' + (index++) + '*' + countFiles + '*')
-          if (++done === urls.length) {
-            index += srcAudios.length - urls.length // duplicates count as done
-            return callback(index, dstAudios, errorDownload, reasons)
-          }
-          start()
-        })
-    }
-    for (let k = 0; k < DOWNLOADS_IN_PARALLEL; k++) {
-      start()
-    }
+    })
   },
 
   audioListToFlatArray = (audioList) => audioList.audio.reduce(
@@ -458,6 +525,12 @@ function main(jsonPath) {
     rmDirectory(dstPath)
     createPathDirectories(dstPathAudio)
     createPathDirectories(dstPathImages)
+    build.reuse = previousEpisodes(metadata.uuid)
+    // podcasts: one channel and the quick encoder setting (the console has one speaker); other packs unchanged
+    build.convertOptions = audioList.monoAudio === true ? {mono: true, fast: true} : {fast: audioList.fastEncoding === true}
+    if (build.reuse.size) {
+      log.info(build.reuse.size + ' episode(s) of the previous version reused: ' + metadata.title)
+    }
 
     downloadImages(
       imagesMain,
@@ -615,6 +688,12 @@ function main(jsonPath) {
                               fs.writeFileSync(path.join(dstPath, 'nodes.json'), JSON.stringify(nodes))
                               fs.writeFileSync(path.join(dstPath, 'notes.json'), JSON.stringify(notes))
                               fs.writeFileSync(path.join(dstPath, 'metadata.json'), JSON.stringify(metadata))
+                              // which file is which episode: the next update reuses them instead of downloading them again
+                              fs.writeFileSync(path.join(dstPathAudio, 'sources.json'), JSON.stringify(
+                                Object.fromEntries(Object.entries(audioListNodes.audioToPath).flatMap(([url, files]) => files.map((f) => [f, url])))
+                              ))
+                              // the previous version, also when its title (so its folder name) changed
+                              packFoldersOf(metadata.uuid).filter((dir) => dir !== finalPath).forEach((dir) => rmDirectory(dir))
                               rmDirectory(finalPath)
                               try {
                                 fs.renameSync(dstPath, finalPath)
@@ -622,6 +701,9 @@ function main(jsonPath) {
                                 fs.cpSync(dstPath, finalPath, {recursive: true})
                               }
                               rmDirectory(tmpFolder)
+                              log.info('pack built in ' + Math.round((Date.now() - stats.startedAt) / 1000) + ' s (episodes ' +
+                                Math.round(((stats.downloadsDoneAt || Date.now()) - stats.startedAt) / 1000) + ' s: ' +
+                                stats.converted + ' downloaded, ' + stats.reused + ' reused; ' + CONVERSIONS_IN_PARALLEL + ' conversions at a time): ' + metadata.title)
                               process.stdout.write('success')
                             })
                             .catch((e) => fail(e, 'pack not written'))
