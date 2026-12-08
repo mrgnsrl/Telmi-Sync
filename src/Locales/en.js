@@ -606,6 +606,8 @@ const en = {
   'stories-duplicates-same-episodes': 'Same episodes',
   'stories-duplicates-info': '{0} episodes · {1} MB · {2}',
   'stories-duplicates-delete': 'Delete {0} stor(ies) ({1} MB)',
+  'packs-repair': 'Updating existing packs',
+  'downloads-kind-packs-repair': 'Update without rebuilding',
   'disk-full': 'Not enough space left on the disk (2 GB minimum): free some space or move the library, then retry',
   'library-tmp': 'Temporary files folder',
   'library-tmp-default': 'In the library',

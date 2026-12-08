@@ -13,7 +13,8 @@ import {isPodcastStore} from './Helpers/PodcastSources.js'
 import {logger} from './Helpers/Logs.js'
 import {readJson, writeJson} from './Helpers/JsonFiles.js'
 import {podcastAge} from './Helpers/PodcastAge.js'
-import {getLibraryLocation} from './Helpers/AppPaths.js'
+import {getLibraryLocation, getStoriesPath} from './Helpers/AppPaths.js'
+import {CURRENT_PACK_FORMAT, stepsFor} from './Helpers/PackFormat.js'
 import {RETRYABLE, dismissError, setFailedProvider, tasksSnapshot} from './Helpers/TasksRegistry.js'
 
 const log = logger('downloads')
@@ -653,6 +654,122 @@ function mainEventStores(mainWindow) {
       autoRunning = false
     }
   }
+  // ---------------------------------------------------------------- packs of older formats
+  // When the way packs are built changes (Helpers/PackFormat.js), the season packs already on the computer are
+  // brought up to date in the background, step by step (pictures, metadata...), without downloading an episode
+  // again: Processes/Store/StoreRepair.js. Runs when nothing else is being built; the consoles then only receive
+  // the files that changed (patch.json).
+  let maintenanceRunning = false
+  const packFolderOf = (uuid) => {
+    try {
+      const root = getStoriesPath(), name = fs.readdirSync(root).find((n) => n.endsWith('_' + uuid))
+      return name === undefined ? null : path.join(root, name)
+    } catch (e) {
+      return null
+    }
+  }
+  const runRepair = (job) => new Promise((resolve) => {
+    const pathJson = path.join(getTmpPath(), 'store-repair-' + Date.now() + '.json')
+    fs.mkdirSync(path.dirname(pathJson), {recursive: true})
+    fs.writeFileSync(pathJson, JSON.stringify(job))
+    let ok = false
+    notify('packs-repair-task', job.title, 'initialize', 0, 1)
+    runProcess(
+      mainWindow,
+      path.join('Store', 'StoreRepair.js'),
+      [pathJson],
+      () => {
+        ok = true
+      },
+      (message, current, total) => notify('packs-repair-task', job.title, message, current, total),
+      (error) => log.warn('Pack not updated: ' + job.title + ' — ' + error),
+      () => {
+        rmFile(pathJson)
+        resolve(ok)
+      }
+    )
+  })
+  const runMaintenance = async () => {
+    if (maintenanceRunning || libraryMissing() || diskFull() || seasonActive !== null || seasonTaskRunning !== null) {
+      return
+    }
+    maintenanceRunning = true
+    try {
+      const records = readSeasonPacks(), follows = autoFollows(), params = getTelmiSyncParams()
+      // packs on the computer built in an older format, by podcast
+      const byStore = {}
+      Object.entries(records).forEach(([key, record]) => {
+        const dir = record && record.uuid ? packFolderOf(record.uuid) : null
+        if (dir === null) {
+          return
+        }
+        let format = 1
+        try {
+          format = JSON.parse(fs.readFileSync(path.join(dir, 'metadata.json')).toString('utf8')).packFormat || 1
+        } catch (e) {
+          return
+        }
+        const steps = stepsFor(format)
+        if (steps.length) {
+          (byStore[record.storeUrl] = byStore[record.storeUrl] || []).push({key, record, dir, steps})
+        }
+      })
+      const stores = Object.entries(byStore)
+      if (!stores.length) {
+        return
+      }
+      log.info('Packs of an older format: ' + stores.reduce((n, [, l]) => n + l.length, 0) + ' to bring up to date (format ' + CURRENT_PACK_FORMAT + ')')
+      for (const [storeUrl, packs] of stores) {
+        if (seasonActive !== null || seasonTaskRunning !== null) {
+          break // a build started meanwhile: next round
+        }
+        let parsed = null
+        try {
+          parsed = parseStoreResponse(await requestJsonOrXml(storeUrl, {}))
+        } catch (e) {
+          log.warn('Packs not updated, feed unreachable ' + storeUrl + ': ' + formatError(e))
+          continue
+        }
+        if (!parsed || parsed.audioList !== true || !Array.isArray(parsed.data)) {
+          continue
+        }
+        const
+          options = (follows[storeUrl] && follows[storeUrl].options) || params.podcastsAutoOptions || {},
+          plan = seasonPlan(storeUrl, parsed.store, parsed.data, null, options),
+          age = podcastAge(storeUrl, parsed.store)
+        for (const pack of packs) {
+          const item = plan.find((p) => p.key === pack.key)
+          if (item === undefined || item.status !== 'uptodate') {
+            continue // new episodes: rebuilt by the automatic download, in the current format
+          }
+          const audioList = buildSeasonAudioList(item, parsed.store, {...options, age, uuid: pack.record.uuid})
+          const ok = await runRepair({
+            title: audioList.title,
+            packPath: pack.dir,
+            steps: pack.steps,
+            audioList,
+            metadata: {age: audioList.age, seasonLabel: audioList.seasonLabel, series: audioList.series}
+          })
+          if (ok) {
+            let version = (pack.record.version || 0) + 1
+            try {
+              version = JSON.parse(fs.readFileSync(path.join(pack.dir, 'metadata.json')).toString('utf8')).version || version
+            } catch (e) {
+              // the version computed above
+            }
+            writeSeasonPack(pack.key, {...pack.record, version, age: audioList.age || pack.record.age})
+            refreshLocalStories()
+          }
+        }
+      }
+    } finally {
+      maintenanceRunning = false
+      notify('packs-repair-task', '', '', 0, 0)
+    }
+  }
+  setTimeout(runMaintenance, 3 * 60000)
+  setInterval(runMaintenance, 15 * 60000)
+
   // Telmi Sync opened again: what was not finished starts again, and the failed ones are listed again
   const resumeQueues = () => {
     const saved = readStoresJson(QUEUE_FILE, null)

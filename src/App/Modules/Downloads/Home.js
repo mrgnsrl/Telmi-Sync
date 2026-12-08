@@ -11,11 +11,11 @@ import styles from './Downloads.module.scss'
 const
   {ipcRenderer} = window.require('electron'),
   // copies to the SD card and its update cannot be stopped halfway
-  NOT_CANCELLABLE = ['stories-transfer', 'musics-transfer', 'telmios-update', 'free-music-download']
+  NOT_CANCELLABLE = ['stories-transfer', 'musics-transfer', 'telmios-update', 'free-music-download', 'packs-repair']
 
 // three groups, each with what is running, waiting and failed
 const GROUPS = [
-  {key: 'stories', tasks: ['store-download', 'store-build', 'season-packs-build']},
+  {key: 'stories', tasks: ['store-download', 'store-build', 'season-packs-build', 'packs-repair']},
   {key: 'music', tasks: ['free-music-download']},
   {key: 'consoles', tasks: ['stories-transfer', 'musics-transfer', 'stories-transfer-wifi', 'music-transfer-wifi', 'telmios-update', 'telmios-wifi-update']}
 ]

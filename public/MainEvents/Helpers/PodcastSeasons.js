@@ -1,3 +1,4 @@
+import {CURRENT_PACK_FORMAT} from './PackFormat.js'
 // Pure helpers to turn a podcast RSS feed into story packs a child can find his way in.
 // No Electron import here so the logic can be unit tested with `node --test`.
 //
@@ -785,8 +786,39 @@ const
       cover: storeInfo.cover,
       uuid: record ? record.uuid : options.uuid,
       version: record ? (record.version || 0) + 1 : 1,
-      update: record !== null
+      update: record !== null,
+      seasonLabel: seasonShortLabel(planItem),
+      packFormat: CURRENT_PACK_FORMAT
     }
+  },
+
+  // Short label of a pack inside its podcast folder on the console: "S01", "S04 2023", "2026", "2026 E" (été),
+  // "2024·03", "23-26" (span of years), "Bonus"; '' when nothing short says it (a story, a group of episodes)
+  seasonShortLabel = (planItem) => {
+    const
+      part = planItem.part === undefined ? null : planItem.part,
+      season = typeof planItem.season === 'number' ? 'S' + String(planItem.season).padStart(2, '0') : null
+    let period = null, m
+    if (typeof part === 'string') {
+      if ((m = /^(\d{4})-s([1-4])$/.exec(part)) !== null) {
+        period = m[1] + ' ' + ['H', 'P', 'E', 'A'][parseInt(m[2], 10) - 1]
+      } else if ((m = /^(\d{4})-(\d{2})/.exec(part)) !== null) {
+        period = m[1] + '·' + m[2]
+      } else if (/^\d{4}$/.test(part)) {
+        period = part
+      } else if (part.startsWith('span-')) {
+        const years = String(planItem.partText || '').match(/\d{4}/g) || [part.substring(5)]
+        const first = years[0], last = years[years.length - 1]
+        period = first === last ? first : first.substring(2) + '-' + last.substring(2)
+      }
+    }
+    if (season !== null) {
+      return period === null ? season : season + ' ' + period
+    }
+    if (period !== null) {
+      return period
+    }
+    return planItem.kind === 'extra' ? 'Bonus' : ''
   },
 
   makeRecord = (storeUrl, planItem, audioList, now = Date.now()) => ({
@@ -824,5 +856,6 @@ export {
   planSeasonPacks,
   planToBuild,
   buildSeasonAudioList,
+  seasonShortLabel,
   makeRecord
 }

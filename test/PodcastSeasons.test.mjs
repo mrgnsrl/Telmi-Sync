@@ -244,3 +244,17 @@ test('remaining episodes: busy years cut into seasons of the year, quiet years p
   const titles = planSeasonPacks('u', 'Pod', eps).map((p) => p.title)
   assert.deepEqual(titles.slice(2), ['Pod - 2021 - Hiver', 'Pod - 2021 - Printemps', 'Pod - 2021 - Été', 'Pod - 2021 - Automne', 'Pod - 2022 à 2023'])
 })
+
+test('short label of a pack in its podcast folder', async () => {
+  const {seasonShortLabel} = await import('../public/MainEvents/Helpers/PodcastSeasons.js')
+  assert.equal(seasonShortLabel({season: 1, part: null}), 'S01')
+  assert.equal(seasonShortLabel({season: 4, part: '2023'}), 'S04 2023')
+  assert.equal(seasonShortLabel({season: null, part: '2026'}), '2026')
+  assert.equal(seasonShortLabel({season: 'rest', part: '2026-s3'}), '2026 E')
+  assert.equal(seasonShortLabel({season: 'rest', part: '2025-s1'}), '2025 H')
+  assert.equal(seasonShortLabel({season: 'rest', part: 'span-2023', partText: '2023 à 2026'}), '23-26')
+  assert.equal(seasonShortLabel({season: 'rest', part: 'span-2024', partText: '2024'}), '2024')
+  assert.equal(seasonShortLabel({season: null, part: '2024-03'}), '2024·03')
+  assert.equal(seasonShortLabel({season: 'extra', kind: 'extra', part: null}), 'Bonus')
+  assert.equal(seasonShortLabel({season: 'story:x', kind: 'story', part: null}), '')
+})

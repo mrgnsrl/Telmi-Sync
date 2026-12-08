@@ -20,6 +20,7 @@ const mockConsole = (token) => {
       const body = Buffer.concat(chunks)
       if (url.pathname === '/api/parameters' && req.method === 'GET') return send(200, params)
       if (url.pathname === '/api/parameters' && req.method === 'PUT') { params = {...params, ...JSON.parse(body)}; return send(200, {ok: true}) }
+      if (url.pathname === '/api/upload' && !/\.(mp3|png|json|txt)$/i.test(url.searchParams.get('path'))) return send(400, {error: 'invalid path'}) // as the console
       if (url.pathname === '/api/upload') { files.set(url.searchParams.get('path'), body); return send(200, {ok: true}) }
       if (url.pathname === '/api/item' && req.method === 'DELETE') {
         const p = url.searchParams.get('path'), keys = [...files.keys()].filter((k) => k.startsWith(p + '/'))
@@ -161,6 +162,7 @@ test('pairing then signed requests and checked uploads', async () => {
       if (body.length && sha(body) !== bodySha) return send(422, {error: 'checksum mismatch'})
       if (url.pathname === '/api/parameters') return send(200, {audioVolumeMax: 0.5})
       if (url.pathname === '/api/holidays') { holidays = JSON.parse(body); return send(200, {ok: true}) }
+      if (url.pathname === '/api/upload' && !/\.(mp3|png|json|txt)$/i.test(url.searchParams.get('path'))) return send(400, {error: 'invalid path'}) // as the console
       if (url.pathname === '/api/upload') { files.set(url.searchParams.get('path'), body); return send(200, {ok: true}) }
       send(404, {error: 'nf'})
     })
@@ -199,11 +201,20 @@ const mockConsoleV4 = (token, freeSpace, version = 4, flaky = 0, failPath = null
       }
       if (req.headers['x-telmi-token'] !== token) return send(401, {error: 'bad access code'})
       calls.push(req.method + ' ' + url.pathname + (url.pathname === '/api/upload' ? ' ' + url.searchParams.get('path') : ''))
+      if (url.pathname === '/api/stories') {
+        const dirs = [...new Set([...files.keys()].filter((k) => k.startsWith('Stories/') && !k.startsWith('Stories/.')).map((k) => k.split('/')[1]))]
+        return send(200, dirs.map((dir) => {
+          const md = files.get('Stories/' + dir + '/metadata.json')
+          const m = md ? JSON.parse(md.toString()) : {}
+          return {dir, uuid: m.uuid, title: m.title, version: m.version || 0}
+        }))
+      }
       if (url.pathname === '/api/files' && version >= 5) {
         const p = url.searchParams.get('path') + '/'
         return send(200, [...files.keys()].filter((k) => k.startsWith(p)).map((k) => ({path: k.slice(p.length), size: files.get(k).length})))
       }
       if (url.pathname === '/api/upload' && failures > 0 && (failPath === null || url.searchParams.get('path').includes(failPath))) { failures--; return req.socket.destroy() }
+      if (url.pathname === '/api/upload' && !/\.(mp3|png|json|txt)$/i.test(url.searchParams.get('path'))) return send(400, {error: 'invalid path'}) // as the console
       if (url.pathname === '/api/upload') { files.set(url.searchParams.get('path'), Buffer.concat(chunks)); return send(200, {ok: true}) }
       if (url.pathname === '/api/item' && req.method === 'DELETE') {
         const p = url.searchParams.get('path'), keys = [...files.keys()].filter((k) => k.startsWith(p + '/'))
@@ -268,5 +279,24 @@ test('telmiRemote 5: files left by another version are not reused', async () => 
   files.set('Stories/.Conte.partial/nodes.json', Buffer.from('{}')) // same name and size, but no marker of this version
   await transferStory({hostname: '127.0.0.1', port, token: '123456'}, makeStory(1000))
   assert.equal(calls.filter((c) => c.endsWith('nodes.json')).length, 1)
+  close(server)
+})
+
+test('an older version on the console only receives the files of patch.json, its folder renamed', async () => {
+  const {server, files, calls} = mockConsoleV4('123456', 500e6, 5), port = await listen(server)
+  const story = makeStory(1000)
+  fs.writeFileSync(path.join(story, 'metadata.json'), JSON.stringify({uuid: 'u-1', title: 'Conte', version: 3}))
+  fs.mkdirSync(path.join(story, 'images'), {recursive: true})
+  fs.writeFileSync(path.join(story, 'images', 's0.0.png'), 'new picture')
+  fs.writeFileSync(path.join(story, 'patch.json'), JSON.stringify({fromVersion: 2, files: ['images/s0.0.png', 'metadata.json']}))
+  files.set('Stories/Old name/metadata.json', Buffer.from(JSON.stringify({uuid: 'u-1', version: 2})))
+  files.set('Stories/Old name/audios/a.mp3', Buffer.alloc(1000, 1))
+  files.set('Stories/Old name/images/s0.0.png', Buffer.from('old picture'))
+  await transferStory({hostname: '127.0.0.1', port, token: '123456'}, story)
+  const uploads = calls.filter((c) => c.startsWith('PUT /api/upload'))
+  assert.deepEqual(uploads.map((c) => c.split(' ').pop()), ['Stories/Conte/images/s0.0.png', 'Stories/Conte/metadata.json'])
+  assert.equal(files.get('Stories/Conte/images/s0.0.png').toString(), 'new picture')
+  assert.ok(files.has('Stories/Conte/audios/a.mp3')) // kept, not sent again
+  assert.ok(![...files.keys()].some((k) => k.startsWith('Stories/Old name/')))
   close(server)
 })

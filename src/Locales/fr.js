@@ -605,6 +605,8 @@ const fr = {
   'stories-duplicates-same-episodes': 'Mêmes épisodes',
   'stories-duplicates-info': '{0} épisodes · {1} Mo · {2}',
   'stories-duplicates-delete': 'Supprimer {0} histoire(s) ({1} Mo)',
+  'packs-repair': 'Mise à jour des packs existants',
+  'downloads-kind-packs-repair': 'Mise à jour sans tout refaire',
   'disk-full': 'Plus assez de place sur le disque (2 Go minimum) : libérez de la place ou déplacez la bibliothèque, puis relancez',
   'library-tmp': 'Dossier des fichiers temporaires',
   'library-tmp-default': 'Dans la bibliothèque',

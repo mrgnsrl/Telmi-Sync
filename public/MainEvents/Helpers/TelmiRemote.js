@@ -256,7 +256,63 @@ const
   // without room for both versions, the previous one is removed before sending.
   // telmiRemote >= 5: a transfer cut earlier resumes, the files already received (listed with their size) are skipped.
   // Each file is tried 3 times (a Wi-Fi blip, the console busy for a moment) before giving up.
+  // The story already on the console in an older version, and patch.json (Processes/Store/StoreRepair.js) lists
+  // the files changed since: only those are sent (its folder renamed first when the name changed, metadata.json last
+  // so a cut transfer leaves the old version number and is done again). null when a full transfer is needed.
+  patchStory = async (remote, storyPath, onProgress) => {
+    let patch = null, local = null
+    try {
+      patch = JSON.parse(fs.readFileSync(path.join(storyPath, 'patch.json')).toString('utf8'))
+      local = JSON.parse(fs.readFileSync(path.join(storyPath, 'metadata.json')).toString('utf8'))
+    } catch (e) {
+      return null
+    }
+    if (!patch || !Array.isArray(patch.files) || typeof patch.fromVersion !== 'number' || !local || !local.uuid) {
+      return null
+    }
+    let stories = []
+    try {
+      stories = await listStories(remote)
+    } catch (e) {
+      return null
+    }
+    const there = (Array.isArray(stories) ? stories : []).find((st) => st.uuid === local.uuid)
+    if (!there || typeof there.version !== 'number' || there.version < patch.fromVersion || there.version >= (local.version || 0)) {
+      return null
+    }
+    const name = path.basename(storyPath), finalRel = 'Stories/' + name
+    if (there.dir && there.dir !== name) {
+      await request(remote, 'PUT', '/api/move', {from: 'Stories/' + there.dir, to: finalRel})
+    }
+    const files = [...patch.files.filter((f) => f !== 'metadata.json' && fs.existsSync(path.join(storyPath, f))), 'metadata.json']
+    let i = 0
+    for (const file of files) {
+      onProgress(i++, files.length)
+      await withRetries(() => uploadFile(remote, finalRel + '/' + file, path.join(storyPath, file)))
+    }
+    return files.length
+  },
+
+  // other folders of the same story on the console (its title, so its folder name, changed): removed
+  removeOtherCopies = async (remote, storyPath) => {
+    try {
+      const uuid = JSON.parse(fs.readFileSync(path.join(storyPath, 'metadata.json')).toString('utf8')).uuid
+      const name = path.basename(storyPath)
+      for (const st of (await listStories(remote)) || []) {
+        if (uuid && st.uuid === uuid && st.dir && st.dir !== name) {
+          await deleteItem(remote, 'Stories/' + st.dir)
+        }
+      }
+    } catch (e) {
+      // older console or offline: left as it is
+    }
+  },
+
   transferStory = async (remote, storyPath, onProgress = () => {}) => {
+    const patched = await patchStory(remote, storyPath, onProgress).catch(() => null)
+    if (patched !== null) {
+      return patched
+    }
     const
       name = path.basename(storyPath),
       files = listStoryFiles(storyPath),
@@ -293,7 +349,7 @@ const
           return f + ':' + st.size + ':' + Math.round(st.mtimeMs)
         }).join('|'))
         .digest('hex').slice(0, 16),
-      marker = 'transfer-' + versionId + '.id'
+      marker = 'transfer-' + versionId + '.txt' // .txt: one of the types the console accepts
     let {atomic, resumable, free} = await freeSpace(), received = new Map()
     if (resumable) {
       try {
@@ -339,6 +395,7 @@ const
       // (the empty marker file stays in the story folder: harmless, the console API only deletes whole stories)
       await request(remote, 'PUT', '/api/move', {from: partialRel, to: finalRel})
     }
+    await removeOtherCopies(remote, storyPath)
     return files.length
   },
 
