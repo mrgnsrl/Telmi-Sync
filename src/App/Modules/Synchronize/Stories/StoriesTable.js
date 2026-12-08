@@ -150,6 +150,18 @@ function StoriesTable({
 
   useEffect(() => {setIsLoadingStories(false)}, [stories, setIsLoadingStories])
 
+
+  // the list refreshes while packs are built: the selection follows (a pack rebuilt under a new folder name kept
+  // its old path, and sending it failed with "story not found"); a story no longer there leaves the selection
+  useEffect(
+    () => setSelectedStories((selected) => {
+      const byId = new Map(flatTableStories.map((s) => [s.cellId, s]))
+      const next = selected.map((s) => byId.get(s.cellId)).filter((s) => s !== undefined)
+      return next.length === selected.length && next.every((s, k) => s === selected[k]) ? selected : next
+    }),
+    [flatTableStories, setSelectedStories]
+  )
+
   return <Table titleLeft={getLocale('stories-local', flatTableStories.length)}
                 titleRight={selectedStories.length ? getLocale('stories-selected', selectedStories.length) : undefined}
                 className={className}

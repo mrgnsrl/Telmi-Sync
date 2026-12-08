@@ -184,7 +184,7 @@ function mainEventTelmiWifi(mainWindow) {
         log.warn('Wi-Fi transfers not saved: ' + e.message)
       }
     },
-    sendTransferWaiting = () => mainWindow.webContents.send('stories-transfer-wifi-waiting', transferQueue.map(labelOf)),
+    sendTransferWaiting = () => mainWindow.webContents.send('stories-transfer-wifi-waiting', transferQueue.map((it) => ({title: labelOf(it)}))),
     refreshDownloads = () => ipcMain.emit('downloads-get'),
     // next story to send: the first one whose console is not being waited for (a console asleep does not hold
     // up the others); none ready: a timer for the earliest retry
@@ -244,6 +244,10 @@ function mainEventTelmiWifi(mainWindow) {
             log.info('Wi-Fi transfer cancelled: ' + label)
           } else if (done) {
             log.info('Sent over Wi-Fi: ' + label)
+            if (item.markSent && item.story.uuid) {
+              writeConsoles(readConsoles().map((x) => x.host === c.host ? {...x, autoSent: [...new Set([...(x.autoSent || []), item.story.uuid])]} : x))
+            }
+            mainWindow.webContents.send('wifi-autosync-done', c.host, item.story.title, null)
             sendConsoles() // its list of stories, right away
           } else {
             const error = failure || 'build-interrupted', attempt = item.attempt || 1
@@ -348,19 +352,21 @@ function mainEventTelmiWifi(mainWindow) {
           cmp = compareStories(local, probed.stories),
           sent = Array.isArray(c.autoSent) ? c.autoSent : [],
           newPacks = cmp.missing.filter((st) => autoPacks.includes(st.uuid) && !sent.includes(st.uuid))
-        for (const story of [...cmp.outdated, ...newPacks]) {
-          try {
-            await transferStory({...toRemote(c), timeout: 60000}, story.path)
-            if (newPacks.includes(story)) {
-              // sent once: a pack the parent deletes from the console is not sent again
-              writeConsoles(readConsoles().map((x) => x.host === c.host ? {...x, autoSent: [...(x.autoSent || []), story.uuid]} : x))
-            }
-            mainWindow.webContents.send('wifi-autosync-done', c.host, story.title, null)
-          } catch (e) {
-            log.error('Automatic update of ' + (c.name || c.host) + ' failed for ' + story.title + ': ' + wifiFailure(e))
-            mainWindow.webContents.send('wifi-autosync-done', c.host, story.title, errorOf(c, e))
-            break
-          }
+        // sent through the transfer queue (Téléchargements, resume, retries); one that failed waits for "Retry"
+        // instead of being tried again every minute
+        const toSend = [...cmp.outdated, ...newPacks]
+          .filter((st) => !transferFailed.some((f) => f.host === c.host && f.story.path === st.path))
+          .map((st) => ({
+            host: c.host,
+            consoleId: c.consoleId,
+            story: {title: st.title, path: st.path, uuid: st.uuid},
+            attempt: 1,
+            // sent once: a pack the parent deletes from the console is not sent again
+            markSent: newPacks.includes(st)
+          }))
+        if (toSend.length) {
+          log.info('Automatic update of ' + (c.name || c.host) + ': ' + toSend.length + ' pack(s) queued')
+          enqueueTransfers(toSend)
         }
       }
       for (const c of readConsoles()) {
