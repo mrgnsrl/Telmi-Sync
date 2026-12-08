@@ -249,7 +249,7 @@ const en = {
   'story-delete': 'Delete the story',
   'story-delete-confirm': 'Are you sure you want to delete the story <strong>"{0}"</strong> ?',
   'story-not-found': 'Story not found',
-  'story-display-tiles': 'Display nine story tiles by default',
+  'story-display-tiles': 'Carousel display by default (big picture in the middle, neighbours on the sides)',
   'story-enable-night-mode': 'Story : Enable night mode',
   'story-enable-timeline': 'Story : Enable timeline',
   'story-saving': 'Saving story',

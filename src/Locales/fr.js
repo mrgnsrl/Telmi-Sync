@@ -249,7 +249,7 @@ const fr = {
   'story-delete': 'Supprimer l\'histoire',
   'story-delete-confirm': 'Êtes-vous sûr de vouloir supprimer l\'histoire <strong>"{0}"</strong> ?',
   'story-not-found': 'Histoire non trouvée',
-  'story-display-tiles': 'Affichage de la mosaïque 9 histoires par défaut',
+  'story-display-tiles': 'Affichage en carrousel par défaut (grande image au centre, voisines sur les côtés)',
   'story-enable-night-mode': 'Histoires : Activer le night mode',
   'story-enable-timeline': 'Histoires : Activer la timeline',
   'story-saving': 'Sauvegarde de l\'histoire',
