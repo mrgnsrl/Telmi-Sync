@@ -44,7 +44,8 @@ function StoriesTable({
         const flatStories = stories.map((s) => ({
           ...s,
           cellId: storyGetId(s.uuid || s.title),
-          cellTitle: (s.age !== undefined ? s.age + '+] ' : '') + s.title,
+          // no "0+]" in front of every podcast: only a known age is shown
+          cellTitle: (s.age > 0 ? s.age + '+] ' : '') + s.title,
           cellSubtitle: s.category,
         }))
         return {

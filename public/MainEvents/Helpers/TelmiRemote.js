@@ -2,6 +2,7 @@ import * as http from 'http'
 import * as fs from 'fs'
 import * as path from 'path'
 import * as crypto from 'crypto'
+import * as os from 'os'
 
 // Client for the telmiRemote server embedded in Telmi OS (fork mrgnsrl/Telmi-story-teller, WIFI_REMOTE.md).
 // Every request except /api/info is authenticated, either:
@@ -283,11 +284,25 @@ const
           return {atomic: false, resumable: false, free: Infinity}
         }
       }
+    // which version of the story is being sent: files left by a cut transfer of another version (an updated pack,
+    // same file names, maybe the same sizes) must not be taken for this one
+    const
+      versionId = crypto.createHash('sha1')
+        .update(files.map((f) => {
+          const st = fs.statSync(path.join(storyPath, f))
+          return f + ':' + st.size + ':' + Math.round(st.mtimeMs)
+        }).join('|'))
+        .digest('hex').slice(0, 16),
+      marker = 'transfer-' + versionId + '.id'
     let {atomic, resumable, free} = await freeSpace(), received = new Map()
     if (resumable) {
       try {
         received = new Map((await listReceived(remote, partialRel)).map((f) => [f.path, f.size]))
       } catch (e) {
+        received = new Map()
+      }
+      if (received.size && !received.has(marker)) {
+        await removeIfThere(partialRel) // another version: started over
         received = new Map()
       }
     } else if (atomic) {
@@ -305,6 +320,12 @@ const
       await removeIfThere(finalRel)
     }
     const target = atomic ? partialRel : finalRel
+    if (resumable && !received.has(marker)) {
+      const empty = path.join(os.tmpdir(), marker)
+      fs.writeFileSync(empty, '')
+      await withRetries(() => uploadFile(remote, partialRel + '/' + marker, empty))
+      fs.rmSync(empty, {force: true})
+    }
     let i = 0
     for (const file of files) {
       onProgress(i++, files.length)
@@ -315,6 +336,7 @@ const
       await withRetries(() => uploadFile(remote, target + '/' + file, local))
     }
     if (atomic) {
+      // (the empty marker file stays in the story folder: harmless, the console API only deletes whole stories)
       await request(remote, 'PUT', '/api/move', {from: partialRel, to: finalRel})
     }
     return files.length

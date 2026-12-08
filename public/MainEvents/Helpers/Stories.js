@@ -121,7 +121,8 @@ const
         },
         {stories: [], error:[]}
       )
-    list.stories = list.stories.sort((md1, md2) => md1.directory > md2.directory ? 1 : (md1.directory < md2.directory ? -1 : 0))
+    // natural order, as on the console: "Saison 2" before "Saison 10"
+    list.stories = list.stories.sort((md1, md2) => md1.directory.localeCompare(md2.directory, 'fr', {numeric: true}))
     return list
   }
 

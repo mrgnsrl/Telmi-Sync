@@ -6,8 +6,14 @@ import {deleteStories} from './Helpers/StoriesProcess.js'
 import {readStories, createMetadataFile, generateDirNameStory} from './Helpers/Stories.js'
 import runProcess from './Processes/RunProcess.js'
 import {rmDirectory} from './Helpers/Files.js'
+import {findDuplicates} from './Helpers/StoryDuplicates.js'
 
 function mainEventLocalStoriesReader(mainWindow) {
+  // stories present twice in the library (Synchronize > duplicates button)
+  ipcMain.on('local-stories-duplicates-get', () => {
+    mainWindow.webContents.send('local-stories-duplicates-data', findDuplicates(readStories(getStoriesPath()).stories))
+  })
+
   ipcMain.on(
     'local-stories-get',
     async () => {

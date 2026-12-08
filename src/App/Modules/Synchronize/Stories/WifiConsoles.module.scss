@@ -125,3 +125,38 @@
   white-space: nowrap;
   opacity: 0.7;
 }
+
+.duplicateGroup {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: $white15;
+}
+
+.duplicateReason {
+  margin: 0 0 6px;
+  font-size: 14px;
+  opacity: 0.75;
+}
+
+.duplicateRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.duplicateTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.duplicateInfo {
+  font-size: 14px;
+  opacity: 0.75;
+  white-space: nowrap;
+}

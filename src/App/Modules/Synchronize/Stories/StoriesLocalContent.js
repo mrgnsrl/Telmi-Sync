@@ -2,12 +2,11 @@ import {useCallback, useMemo} from 'react'
 import {useModal} from '../../../Components/Modal/ModalHooks.js'
 import {useTelmiOS} from '../../../Components/TelmiOS/TelmiOSHooks.js'
 import {useLocalStories} from '../../../Components/LocalStories/LocalStoriesHooks.js'
-import {useRouter} from '../../../Router/RouterHooks.js'
-import {getRouteStudio} from '../../Studio/Routes.js'
 
 import StoriesTable from './StoriesTable.js'
 import StoriesTableHeaderIconMerge from './StoriesTableHeaderIconMerge.js'
 import StoriesTableHeaderIconWifi from './StoriesTableHeaderIconWifi.js'
+import StoriesTableHeaderIconDuplicates from './StoriesTableHeaderIconDuplicates.js'
 import ModalStoriesOptimizeAudio from './ModalStoriesOptimizeAudio.js'
 import ModalPlayerLauncher from '../../Studio/Player/ModalPlayerLauncher.js'
 
@@ -18,7 +17,6 @@ function StoriesLocalContent({setSelectedStories, selectedStories}) {
     localStories = useLocalStories(),
     {stories: telmiOSStories} = useTelmiOS(),
     {addModal, rmModal} = useModal(),
-    setRoute = useRouter(),
 
     stories = useMemo(
       () => {
@@ -68,15 +66,6 @@ function StoriesLocalContent({setSelectedStories, selectedStories}) {
       [addModal, rmModal]
     ),
 
-    onStudio = useCallback(
-      (story) => setRoute(getRouteStudio(story)),
-      [setRoute]
-    ),
-
-    onAdd = useCallback(
-      () => setRoute(getRouteStudio({})),
-      [setRoute]
-    ),
 
     onEdit = useCallback(
       (story) => ipcRenderer.send('local-stories-update', [story]),
@@ -93,6 +82,7 @@ function StoriesLocalContent({setSelectedStories, selectedStories}) {
     additionalHeaderButtons = useMemo(
       () => <>
         <StoriesTableHeaderIconWifi selectedStories={selectedStories} setSelectedStories={setSelectedStories}/>
+        <StoriesTableHeaderIconDuplicates/>
         {
           selectedStories.length > 1 &&
           <StoriesTableHeaderIconMerge selectedStories={selectedStories} setSelectedStories={setSelectedStories}/>
@@ -105,10 +95,8 @@ function StoriesLocalContent({setSelectedStories, selectedStories}) {
                        stories={stories}
                        onOptimizeAudio={onOptimizeAudio}
                        onOptimizeAudioSelected={onOptimizeAudioSelected}
-                       onStudio={onStudio}
                        onPlay={onPlay}
                        onEdit={onEdit}
-                       onAdd={onAdd}
                        onEditSelected={onEditSelected}
                        onDelete={onDelete}
                        setSelectedStories={setSelectedStories}

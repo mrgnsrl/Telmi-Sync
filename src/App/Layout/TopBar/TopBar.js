@@ -4,9 +4,7 @@ import {useModal} from '../../Components/Modal/ModalHooks.js'
 
 import {routeSynchronize} from '../../Modules/Synchronize/Routes.js'
 import {routeStores} from '../../Modules/Stores/Routes.js'
-import {routeStudio} from '../../Modules/Studio/Routes.js'
 import {routeRSSFeed} from '../../Modules/RSSFeed/Routes.js'
-import {routeAndroidApp} from '../../Modules/AndroidApp/Routes.js'
 import {routeDownloads} from '../../Modules/Downloads/Routes.js'
 import {routeFreeMusic} from '../../Modules/FreeMusic/Routes.js'
 import ButtonIconTextMusic from '../../Components/Buttons/IconsTexts/ButtonIconTextMusic.js'
@@ -19,13 +17,11 @@ import ButtonIconWindowMinimize from '../../Components/Buttons/Icons/ButtonIconW
 import ButtonIconTextArrowLeftRight from '../../Components/Buttons/IconsTexts/ButtonIconTextArrowLeftRight.js'
 import ButtonIconTextStore from '../../Components/Buttons/IconsTexts/ButtonIconTextStore.js'
 import ButtonIconTextRSSFeed from '../../Components/Buttons/IconsTexts/ButtonIconTextRSSFeed.js'
-import ButtonIconTextMicrophone from '../../Components/Buttons/IconsTexts/ButtonIconTextMicrophone.js'
 import ButtonIconGear from '../../Components/Buttons/Icons/ButtonIconGear.js'
 import TopButtonNavigation from './TopButtonNavigation.js'
 import ButtonLangChooser from '../../Components/Locale/ButtonLangChooser.js'
 import ButtonUpdate from './ButtonUpdate.js'
 import ModalTelmiSyncParamsForm from '../../Modules/TelmiSyncParams/ModalTelmiSyncParamsForm.js'
-import ButtonIconTextSmartphone from '../../Components/Buttons/IconsTexts/ButtonIconTextSmartphone.js'
 
 import LogoTelmi from '../../Assets/Images/logo-telmi.svg'
 
@@ -72,11 +68,6 @@ function TopBar({currentModule}) {
                              text={getLocale('podcasts')}
                              route={routeRSSFeed}
                              currentModule={currentModule}/>
-        {currentModule === routeStudio.module && <TopButtonNavigation buttonComponent={ButtonIconTextMicrophone}
-                                                                      text={getLocale('studio')}
-                                                                      route={routeStudio}
-                                                                      currentModule={currentModule}
-                                                                      clickable={false}/>}
         <TopButtonNavigation buttonComponent={ButtonIconTextMusic}
                              text={getLocale('free-music')}
                              route={routeFreeMusic}
@@ -84,10 +75,6 @@ function TopBar({currentModule}) {
         <TopButtonNavigation buttonComponent={ButtonIconTextDownload}
                              text={getLocale('downloads') + (downloadsCount ? ' (' + downloadsCount + ')' : '') + (downloads.failed.length ? ' ⚠' : '')}
                              route={routeDownloads}
-                             currentModule={currentModule}/>
-        <TopButtonNavigation buttonComponent={ButtonIconTextSmartphone}
-                             text={getLocale('android-app')}
-                             route={routeAndroidApp}
                              currentModule={currentModule}/>
       </ul>
     </div>

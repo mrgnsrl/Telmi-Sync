@@ -1,5 +1,6 @@
 import {ipcMain} from 'electron'
 import {requestJson} from './Helpers/Request.js'
+import {saveCatalogue} from './Helpers/PodcastAge.js'
 
 const rssFeedDetailsUrlPrefix = 'https://raw.githubusercontent.com/DantSu/telmi-rss-feed-podcasts/'
 
@@ -9,6 +10,7 @@ function mainEventRSSFeed(mainWindow) {
     async () => {
       requestJson('https://gist.githubusercontent.com/DantSu/75dfd354b587e7e353302834967e48bc/raw/rss-feed.json', {})
         .then((res) => {
+          saveCatalogue(res) // ages recommended by the parents, used for the packs (Helpers/PodcastAge.js)
           mainWindow.webContents.send('store-rssfeed-data', res)
         })
     }

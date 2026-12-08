@@ -12,6 +12,7 @@ import {getTelmiSyncParams} from './Helpers/TelmiSyncParams.js'
 import {isPodcastStore} from './Helpers/PodcastSources.js'
 import {logger} from './Helpers/Logs.js'
 import {readJson, writeJson} from './Helpers/JsonFiles.js'
+import {podcastAge} from './Helpers/PodcastAge.js'
 import {getLibraryLocation} from './Helpers/AppPaths.js'
 import {RETRYABLE, dismissError, setFailedProvider, tasksSnapshot} from './Helpers/TasksRegistry.js'
 
@@ -535,6 +536,8 @@ function mainEventStores(mainWindow) {
         ...options,
         // Telmi Sync settings: "standard" (stereo, quality of the original) or "compact" (mono, faster)
         monoAudio: getTelmiSyncParams().podcastsAudioQuality === 'compact',
+        // age chosen in the form, otherwise recommended by podcasts.telmi.fr or written in the description
+        age: options.age > 0 ? options.age : podcastAge(storeUrl, storeInfo),
         uuid: 'fffffd-' + Date.now().toString(16) + queue.length
       }),
       pathJson = path.join(getTmpPath(), 'season-pack-builder-' + Date.now() + '.json')

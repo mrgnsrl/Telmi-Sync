@@ -33,6 +33,7 @@ const armStallTimer = () => {
   }, STALL_DELAY)
   stallTimer.unref()
 }
+let imageCounter = 0 // downloaded pictures: unique file names
 const stdoutWrite = process.stdout.write.bind(process.stdout)
 process.stdout.write = (chunk, ...args) => {
   armStallTimer()
@@ -82,7 +83,9 @@ const
       )
     }
 
-    const dstImage = path.join(tmpFolder, Date.now().toString(36))
+    // a counter in the name: two pictures downloaded within the same millisecond got the same file, and an episode
+    // showed the picture of another one
+    const dstImage = path.join(tmpFolder, 'img-' + Date.now().toString(36) + '-' + (imageCounter++))
 
     downloadFile(srcImages[i].image, dstImage, () => {})
       .then(() => downloadImage(

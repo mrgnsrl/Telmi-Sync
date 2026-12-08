@@ -184,7 +184,7 @@ test('pairing then signed requests and checked uploads', async () => {
   close(server)
 })
 
-const mockConsoleV4 = (token, freeSpace, version = 4, flaky = 0) => {
+const mockConsoleV4 = (token, freeSpace, version = 4, flaky = 0, failPath = null) => {
   const files = new Map(), calls = []
   let failures = flaky
   const server = http.createServer((req, res) => {
@@ -203,7 +203,7 @@ const mockConsoleV4 = (token, freeSpace, version = 4, flaky = 0) => {
         const p = url.searchParams.get('path') + '/'
         return send(200, [...files.keys()].filter((k) => k.startsWith(p)).map((k) => ({path: k.slice(p.length), size: files.get(k).length})))
       }
-      if (url.pathname === '/api/upload' && failures > 0) { failures--; return req.socket.destroy() }
+      if (url.pathname === '/api/upload' && failures > 0 && (failPath === null || url.searchParams.get('path').includes(failPath))) { failures--; return req.socket.destroy() }
       if (url.pathname === '/api/upload') { files.set(url.searchParams.get('path'), Buffer.concat(chunks)); return send(200, {ok: true}) }
       if (url.pathname === '/api/item' && req.method === 'DELETE') {
         const p = url.searchParams.get('path'), keys = [...files.keys()].filter((k) => k.startsWith(p + '/'))
@@ -252,11 +252,21 @@ test('no room on the console: clean error, nothing sent', async () => {
 })
 
 test('telmiRemote 5: a cut transfer resumes, received files are not sent again, a blip is retried', async () => {
-  const {server, files, calls} = mockConsoleV4('123456', 500e6, 5, 1), port = await listen(server)
-  files.set('Stories/.Conte.partial/nodes.json', Buffer.from('{}'))
+  // a.mp3 fails 3 times: the first transfer gives up (1 try + 2 retries), the second one resumes
+  const {server, files, calls} = mockConsoleV4('123456', 500e6, 5, 3, 'a.mp3'), port = await listen(server)
+  const story = makeStory(1000), remote = {hostname: '127.0.0.1', port, token: '123456'}
+  await assert.rejects(transferStory(remote, story))
+  const sentBefore = calls.filter((c) => c.endsWith('nodes.json')).length
+  await transferStory(remote, story)
+  assert.ok([...files.keys()].includes('Stories/Conte/audios/a.mp3') && [...files.keys()].includes('Stories/Conte/nodes.json'))
+  assert.equal(calls.filter((c) => c.endsWith('nodes.json')).length, sentBefore) // not sent again
+  close(server)
+})
+
+test('telmiRemote 5: files left by another version are not reused', async () => {
+  const {server, files, calls} = mockConsoleV4('123456', 500e6, 5), port = await listen(server)
+  files.set('Stories/.Conte.partial/nodes.json', Buffer.from('{}')) // same name and size, but no marker of this version
   await transferStory({hostname: '127.0.0.1', port, token: '123456'}, makeStory(1000))
-  assert.deepEqual([...files.keys()].sort(), ['Stories/Conte/audios/a.mp3', 'Stories/Conte/nodes.json'])
-  assert.equal(calls.filter((c) => c.endsWith('nodes.json')).length, 0)
-  assert.equal(calls.filter((c) => c.endsWith('a.mp3')).length, 2) // cut once, then sent
+  assert.equal(calls.filter((c) => c.endsWith('nodes.json')).length, 1)
   close(server)
 })
