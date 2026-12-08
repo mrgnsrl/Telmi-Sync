@@ -8,6 +8,7 @@ import SVGHtml from '../../../../Components/SVG/SVGHtml.js'
 import ButtonIconPlus from '../../../../Components/Buttons/Icons/ButtonIconPlus.js'
 
 import styles from './StudioGraph.module.scss'
+import {localFileUrl} from '../../../../Helpers/FileUrl.js'
 
 function StudioStoryNodeStage({
                                 image,
@@ -79,7 +80,7 @@ function StudioStoryNodeStage({
           {isOkButton && <li className={styles.iconText} title={getLocale('press-a-to-go-next')}>A</li>}
         </ul>
         <div className={styles.nodeStageImg}>
-          {image && <img src={image + '?version=' + version} alt=""/>}
+          {image && <img src={localFileUrl(image) + '?version=' + version} alt=""/>}
         </div>
         <h3 className={styles.nodeStageTitle}>{title}</h3>
         {isSelected && <ButtonIconPlus className={styles.nodeStageButtonAdd}

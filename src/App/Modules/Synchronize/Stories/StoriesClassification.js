@@ -3,7 +3,9 @@ const
   return Object.values(
     stories.reduce(
       (acc, story) => {
-        const key = story.category || story.uuid || story.title
+        // the podcast (series) first: "Merci Rémi !" rather than its publisher, which gathered several podcasts and
+        // showed twice when the publisher name was written in two slightly different ways
+        const key = String(story.series || story.category || story.uuid || story.title).normalize('NFC').replace(/\s+/g, ' ').trim()
         if (acc[key] === undefined) {
           return {
             ...acc,

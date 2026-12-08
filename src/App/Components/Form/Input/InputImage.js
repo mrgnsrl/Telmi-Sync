@@ -5,6 +5,7 @@ import ButtonIconXMark from '../../Buttons/Icons/ButtonIconXMark.js'
 import InputDropFile from './InputDropFile.js'
 
 import styles from './Input.module.scss'
+import {localFileUrl} from '../../../Helpers/FileUrl.js'
 
 function InputImage(
   {
@@ -80,7 +81,7 @@ function InputImage(
                        id={id}
                        ref={refCallback}/>
         {imagePath &&
-          <img src={encodeURI(imagePath.replaceAll('\\', '/')) + '?time=' + Date.now()}
+          <img src={localFileUrl(imagePath) + '?time=' + Date.now()}
                className={styles.inputImageImg}
                alt=""/>}
       </div>

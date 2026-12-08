@@ -12,6 +12,7 @@ import PlayerInventory from './PlayerInventory.js'
 import ModalPlayerDebugger from './ModalPlayerDebugger.js'
 
 import styles from './ModalPlayer.module.scss'
+import {localFileUrl} from '../../../Helpers/FileUrl.js'
 
 const
   getTime = () => Math.floor(Date.now() / 1000),
@@ -231,7 +232,7 @@ function ModalPlayer({story, debugMode, defaultActionOptions, defaultActionIndex
       }
 
       const
-        player = new Audio(audio),
+        player = new Audio(localFileUrl(audio)),
         playPromise = player.play()
       playPromise.catch(() => {})
       player.addEventListener(
@@ -308,7 +309,7 @@ function ModalPlayer({story, debugMode, defaultActionOptions, defaultActionIndex
                       onClose={onClose}>
     <div className={styles.playerContainer} id="modal-player">
       <div className={styles.images}>
-        {image && <img src={encodeURI(image.replaceAll('\\', '/')) + '?time=' + Date.now()}
+        {image && <img src={localFileUrl(image) + '?time=' + Date.now()}
                        className={styles.imageStory}
                        alt=""/>}
         {image && itemsGot.length > 0 && <PlayerInventory items={itemsGot} story={story}/>}

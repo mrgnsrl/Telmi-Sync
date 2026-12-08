@@ -10,6 +10,7 @@ import ButtonIconPlay from '../Buttons/Icons/ButtonIconPlay.js'
 import ButtonIconMicrophone from '../Buttons/Icons/ButtonIconMicrophone.js'
 
 import styles from './Table.module.scss'
+import {localFileUrl} from '../../Helpers/FileUrl.js'
 
 function TableCell ({data, selected, onSelect, onPlay, onStudio, onInfo, onOptimizeAudio, onEdit, onDownload, onDelete}) {
   const
@@ -81,7 +82,7 @@ function TableCell ({data, selected, onSelect, onPlay, onStudio, onInfo, onOptim
     {data.cellSubtitle && <p className={styles.cellSubtitle} title={data.cellSubtitle}><span className={styles.cellEllipsis}>{data.cellSubtitle}</span></p>}
     <div className={styles.imageContainer}>
       {ImageTop && <ImageTop data={data}/>}
-      <img src={data.image} className={styles.cellImage} alt="" loading="lazy"/>
+      <img src={localFileUrl(data.image)} className={styles.cellImage} alt="" loading="lazy"/>
       {data.cellLabelIcon && <p className={styles.cellImageLabel} title={data.cellLabelIconText}>{data.cellLabelIcon}</p>}
     </div>
     {

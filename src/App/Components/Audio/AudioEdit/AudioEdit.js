@@ -11,6 +11,7 @@ import AudioButtonValidCrop from './AudioButtonValidCrop.js'
 import AudioButtonAmplification from './AudioButtonAmplification.js'
 
 import styles from './AudioEdit.module.scss'
+import {localFileUrl} from '../../../Helpers/FileUrl.js'
 
 function AudioEdit({mp3Path, setNewMp3Path}) {
   const
@@ -37,7 +38,7 @@ function AudioEdit({mp3Path, setNewMp3Path}) {
 
   useEffect(
     () => {
-      const audio = new Audio(mp3Path + '?nocache=' + Date.now())
+      const audio = new Audio(localFileUrl(mp3Path) + '?nocache=' + Date.now())
 
       setPlayer({audio, isPlaying: false})
 

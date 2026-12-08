@@ -10,6 +10,7 @@ import TableCell from './TableCell.js'
 import TableList from './TableList.js'
 
 import styles from './Table.module.scss'
+import {localFileUrl} from '../../Helpers/FileUrl.js'
 
 const
   getDisplayValue = (group) => group === undefined ? 0 : group.display,
@@ -116,7 +117,7 @@ function TableGroup({
             }
           </ul> :
           <div className={styles.groupList}>
-            <img className={styles.groupListImage} src={data.tableChildren[0].image} alt="" loading="lazy"/>
+            <img className={styles.groupListImage} src={localFileUrl(data.tableChildren[0].image)} alt="" loading="lazy"/>
             <ul className={styles.listContainer}>
               {
                 data.tableChildren.map(
