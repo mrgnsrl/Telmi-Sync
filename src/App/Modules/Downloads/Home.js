@@ -13,7 +13,82 @@ const
   // copies to the SD card and its update cannot be stopped halfway
   NOT_CANCELLABLE = ['stories-transfer', 'musics-transfer', 'telmios-update', 'free-music-download']
 
-// Downloads tab: what is running and waiting, and the downloads that failed (no history of the others).
+// three groups, each with what is running, waiting and failed
+const GROUPS = [
+  {key: 'stories', tasks: ['store-download', 'store-build', 'season-packs-build']},
+  {key: 'music', tasks: ['free-music-download']},
+  {key: 'consoles', tasks: ['stories-transfer', 'musics-transfer', 'stories-transfer-wifi', 'music-transfer-wifi', 'telmios-update', 'telmios-wifi-update']}
+]
+
+function DownloadsGroup({group, running, waiting, failed}) {
+  const {getLocale} = useLocale()
+  if (!running.length && !waiting.length && !failed.length) {
+    return null
+  }
+  return <section className={styles.section}>
+    <h2 className={styles.groupTitle}>{getLocale('downloads-group-' + group.key)}</h2>
+    {
+      running.length > 0 && <>
+        <h3 className={styles.title}>{getLocale('downloads-running')}</h3>
+        {
+          running.map((d) => <div key={d.task} className={styles.row}>
+            <div className={styles.rowMain}>
+              <span className={styles.rowTitle}>{d.title}</span>
+              <span className={styles.rowInfo}>{getLocale('downloads-kind-' + d.task)}</span>
+              <ProgressBar className={styles.progress} current={d.current} total={d.total}/>
+              <span className={styles.rowInfo}>{getLocale(d.message)}{d.total > 0 ? ' · ' + d.current + '/' + d.total : ''}</span>
+            </div>
+            {
+              !NOT_CANCELLABLE.includes(d.task) &&
+              <button className={styles.button} onClick={() => ipcRenderer.send(d.task + '-cancel')}>{getLocale('cancel')}</button>
+            }
+          </div>)
+        }
+      </>
+    }
+    {
+      waiting.length > 0 && <>
+        <h3 className={styles.title}>{getLocale('downloads-waiting', waiting.length)}</h3>
+        <ul className={styles.list}>
+          {waiting.map((d, i) => <li key={d.task + i}>{d.title}</li>)}
+        </ul>
+      </>
+    }
+    {
+      failed.length > 0 && <>
+        <div className={styles.titleRow}>
+          <h3 className={styles.title}>{getLocale('downloads-failed', failed.length)}</h3>
+          {failed.some((d) => d.retryable) && <button className={styles.buttonPrimary}
+                  onClick={() => [...new Set(failed.filter((d) => d.retryable).map((d) => d.task))].forEach((task) => ipcRenderer.send(task + '-retry'))}>
+            {getLocale('downloads-retry-all')}
+          </button>}
+        </div>
+        <p className={styles.help}>{getLocale('downloads-failed-help')}</p>
+        {
+          failed.map((d, i) => <div key={d.task + i} className={styles.row}>
+            <div className={styles.rowMain}>
+              <span className={styles.rowTitle}>{d.title}</span>
+              <span className={styles.rowInfo}>{getLocale('downloads-kind-' + d.task)}</span>
+              {d.error && <span className={styles.error}>{getLocale(d.error)}</span>}
+            </div>
+            {
+              d.retryable &&
+              <button className={styles.buttonPrimary} onClick={() => ipcRenderer.send(d.task + '-retry', d.title)}>
+                {getLocale('background-tasks-retry')}
+              </button>
+            }
+            <button className={styles.button} onClick={() => ipcRenderer.send('downloads-dismiss', d.task, d.title)}>
+              {getLocale('downloads-dismiss')}
+            </button>
+          </div>)
+        }
+      </>
+    }
+  </section>
+}
+
+// Downloads tab: free space, then stories, music and transfers to the consoles, each with what is running and
+// waiting, and what failed (no history of the others).
 function Downloads() {
   const
     {getLocale} = useLocale(),
@@ -22,7 +97,10 @@ function Downloads() {
   useElectronListener('downloads-data', (d) => setDownloads(d), [setDownloads])
   useElectronEmitter('downloads-get', [])
 
-  const empty = !downloads.running.length && !downloads.waiting.length && !downloads.failed.length
+  const
+    empty = !downloads.running.length && !downloads.waiting.length && !downloads.failed.length,
+    // a task not listed in a group (added later) still shows, with the transfers
+    groupOf = (task) => GROUPS.find((g) => g.tasks.includes(task)) || GROUPS[GROUPS.length - 1]
 
   return <>
     <TopBar currentModule="Downloads"/>
@@ -31,61 +109,11 @@ function Downloads() {
         <StoragePanel/>
         {empty && <p className={styles.empty}>{getLocale('downloads-empty')}</p>}
         {
-          downloads.running.length > 0 && <section className={styles.section}>
-            <h2 className={styles.title}>{getLocale('downloads-running')}</h2>
-            {
-              downloads.running.map((d) => <div key={d.task} className={styles.row}>
-                <div className={styles.rowMain}>
-                  <span className={styles.rowTitle}>{d.title}</span>
-                  <span className={styles.rowInfo}>{getLocale('downloads-kind-' + d.task)}</span>
-                  <ProgressBar className={styles.progress} current={d.current} total={d.total}/>
-                  <span className={styles.rowInfo}>{getLocale(d.message)} · {d.current}/{d.total}</span>
-                </div>
-                {
-                  !NOT_CANCELLABLE.includes(d.task) &&
-                  <button className={styles.button} onClick={() => ipcRenderer.send(d.task + '-cancel')}>{getLocale('cancel')}</button>
-                }
-              </div>)
-            }
-          </section>
-        }
-        {
-          downloads.waiting.length > 0 && <section className={styles.section}>
-            <h2 className={styles.title}>{getLocale('downloads-waiting', downloads.waiting.length)}</h2>
-            <ul className={styles.list}>
-              {downloads.waiting.map((d, i) => <li key={d.task + i}>{d.title}</li>)}
-            </ul>
-          </section>
-        }
-        {
-          downloads.failed.length > 0 && <section className={styles.section}>
-            <div className={styles.titleRow}>
-              <h2 className={styles.title}>{getLocale('downloads-failed', downloads.failed.length)}</h2>
-              {downloads.failed.some((d) => d.retryable) && <button className={styles.buttonPrimary}
-                      onClick={() => [...new Set(downloads.failed.filter((d) => d.retryable).map((d) => d.task))].forEach((task) => ipcRenderer.send(task + '-retry'))}>
-                {getLocale('downloads-retry-all')}
-              </button>}
-            </div>
-            <p className={styles.help}>{getLocale('downloads-failed-help')}</p>
-            {
-              downloads.failed.map((d, i) => <div key={d.task + i} className={styles.row}>
-                <div className={styles.rowMain}>
-                  <span className={styles.rowTitle}>{d.title}</span>
-                  <span className={styles.rowInfo}>{getLocale('downloads-kind-' + d.task)}</span>
-                  {d.error && <span className={styles.error}>{getLocale(d.error)}</span>}
-                </div>
-                {
-                  d.retryable &&
-                  <button className={styles.buttonPrimary} onClick={() => ipcRenderer.send(d.task + '-retry', d.title)}>
-                    {getLocale('background-tasks-retry')}
-                  </button>
-                }
-                <button className={styles.button} onClick={() => ipcRenderer.send('downloads-dismiss', d.task, d.title)}>
-                  {getLocale('downloads-dismiss')}
-                </button>
-              </div>)
-            }
-          </section>
+          GROUPS.map((g) => <DownloadsGroup key={g.key}
+                                            group={g}
+                                            running={downloads.running.filter((d) => groupOf(d.task) === g)}
+                                            waiting={downloads.waiting.filter((d) => groupOf(d.task) === g)}
+                                            failed={downloads.failed.filter((d) => groupOf(d.task) === g)}/>)
         }
       </div>
     </AppContainer>

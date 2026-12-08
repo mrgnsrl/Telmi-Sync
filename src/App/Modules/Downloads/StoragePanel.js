@@ -53,7 +53,7 @@ function StoragePanel() {
   const onlineConsoles = consoles.filter((c) => c.online && typeof c.freeSpace === 'number' && typeof c.totalSpace === 'number')
 
   return <section className={styles.section}>
-    <h2 className={styles.title}>{getLocale('storage-title')}</h2>
+    <h2 className={styles.groupTitle}>{getLocale('storage-title')}</h2>
     {storage !== null && storage.library === null &&
       <span className={styles.error}>{getLocale('library-missing')} ({storage.libraryPath})</span>}
     {storage !== null && storage.library !== null &&
