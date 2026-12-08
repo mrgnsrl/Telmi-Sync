@@ -526,8 +526,8 @@ function main(jsonPath) {
     createPathDirectories(dstPathAudio)
     createPathDirectories(dstPathImages)
     build.reuse = previousEpisodes(metadata.uuid)
-    // podcasts: one channel and the quick encoder setting (the console has one speaker); other packs unchanged
-    build.convertOptions = audioList.monoAudio === true ? {mono: true, fast: true} : {fast: audioList.fastEncoding === true}
+    // "compact" podcasts: one channel and the quick encoder setting; otherwise the usual stereo quality
+    build.convertOptions = audioList.monoAudio === true ? {mono: true, fast: true} : {}
     if (build.reuse.size) {
       log.info(build.reuse.size + ' episode(s) of the previous version reused: ' + metadata.title)
     }

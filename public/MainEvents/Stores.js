@@ -531,7 +531,12 @@ function mainEventStores(mainWindow) {
     const
       planItem = queue.shift(),
       attempt = planItem.attempt || 1,
-      audioList = buildSeasonAudioList(planItem, storeInfo, {...options, uuid: 'fffffd-' + Date.now().toString(16) + queue.length}),
+      audioList = buildSeasonAudioList(planItem, storeInfo, {
+        ...options,
+        // Telmi Sync settings: "standard" (stereo, quality of the original) or "compact" (mono, faster)
+        monoAudio: getTelmiSyncParams().podcastsAudioQuality === 'compact',
+        uuid: 'fffffd-' + Date.now().toString(16) + queue.length
+      }),
       pathJson = path.join(getTmpPath(), 'season-pack-builder-' + Date.now() + '.json')
     let failure = null, built = false
     seasonActive = {storeUrl, storeInfo, options, auto, queue, current: planItem}

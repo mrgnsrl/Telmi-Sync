@@ -776,8 +776,8 @@ const
       autoNext: isStory || typeof planItem.season === 'number',
       // podcasts mix very loud and very quiet episodes: same loudness on the console (audios/gains.json)
       equalizeLoudness: options.equalizeLoudness !== false,
-      // one channel and the quick encoder setting when an episode has to be converted (the console has one speaker)
-      monoAudio: options.monoAudio !== false,
+      // "compact" audio quality: one channel, 96 kb/s, quick encoder (faster, lighter; no stereo with headphones)
+      monoAudio: options.monoAudio === true,
       // numbered covers ("3/12") by default: a child who cannot read finds the next episode
       paginationImages: options.paginationImages !== false,
       titleImages: options.titleImages === true,

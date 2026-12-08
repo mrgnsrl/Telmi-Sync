@@ -24,7 +24,8 @@ function ModalTelmiSyncParamsForm({onClose}) {
     inputRef1 = useRef(),
     autoDownloadRef = useRef(),
     backgroundRef = useRef(),
-    jamendoRef = useRef()
+    jamendoRef = useRef(),
+    audioQualityRef = useRef()
 
   useEffect(
     () => {
@@ -72,6 +73,16 @@ function ModalTelmiSyncParamsForm({onClose}) {
                          defaultValue={params.podcastsAutoDownload === true}
                          ref={autoDownloadRef}/>
             <p>{getLocale('podcasts-auto-download-help')}</p>
+            <InputSelect label={getLocale('podcasts-audio-quality')}
+                         key="podcasts-audio-quality"
+                         id="podcasts-audio-quality"
+                         defaultValue={params.podcastsAudioQuality === 'compact' ? 'compact' : 'standard'}
+                         options={[
+                           {value: 'standard', text: getLocale('podcasts-audio-quality-standard')},
+                           {value: 'compact', text: getLocale('podcasts-audio-quality-compact')}
+                         ]}
+                         ref={audioQualityRef}/>
+            <p>{getLocale('podcasts-audio-quality-help')}</p>
             <InputSwitch label={getLocale('downloads-in-background')}
                          key="downloads-in-background"
                          id="downloads-in-background"
@@ -98,7 +109,8 @@ function ModalTelmiSyncParamsForm({onClose}) {
                                        inputRef1,
                                        autoDownloadRef,
                                        backgroundRef,
-                                       jamendoRef
+                                       jamendoRef,
+                                       audioQualityRef
                                      ],
                                      (values) => {
                                        const piper = values[1].split('/')
@@ -109,6 +121,7 @@ function ModalTelmiSyncParamsForm({onClose}) {
                                            podcastsAutoDownload: values[2] === true,
                                            downloadsInBackground: values[3] === true,
                                            jamendoClientId: String(values[4] || '').trim(),
+                                           podcastsAudioQuality: values[5] === 'compact' ? 'compact' : 'standard',
                                            // texts of the packs built in the background, in the parent's language
                                            podcastsAutoOptions: {question: getLocale('which-story'), labels: seasonPackLabels(getLocale)}
                                          },
