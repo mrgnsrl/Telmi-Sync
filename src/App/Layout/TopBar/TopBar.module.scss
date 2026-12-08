@@ -19,6 +19,7 @@
 
 .navigation {
   flex: 1;
+  min-width: 0;
   padding: 0 30px 0 30px;
 }
 
@@ -70,4 +71,35 @@
 
 .buttonUpdate {
   margin: 0;
+}
+// Narrow windows: the navigation shrinks instead of running under the buttons on the right
+// (the "Mise à jour disponible" button covered "Android App").
+@media (max-width: 1650px) {
+  .navigation {
+    padding: 0 15px;
+  }
+  .logo {
+    margin-right: 10px;
+  }
+  .button {
+    font-size: 16px;
+    padding: 15px 9px;
+  }
+  // icon only, the text stays in the tooltip
+  .buttonUpdate > span:last-child {
+    display: none;
+  }
+  .buttonUpdate > span:first-child {
+    padding-right: 0;
+  }
+}
+
+@media (max-width: 1350px) {
+  // icons only, except the page shown; names in the tooltips
+  .button:not(.buttonSelected) > span:last-child {
+    display: none;
+  }
+  .button:not(.buttonSelected) > span:first-child {
+    padding-right: 0;
+  }
 }

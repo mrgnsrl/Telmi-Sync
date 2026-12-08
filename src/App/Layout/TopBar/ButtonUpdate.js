@@ -20,6 +20,7 @@ function ButtonUpdate () {
 
   return urlUpdate === null ? null : <ButtonExternalLink href={urlUpdate}>
     <ButtonIconTextCloud text={getLocale('update-available')}
+                         title={getLocale('update-available')}
                          className={styles.buttonUpdate}
                          rounded={true}/>
   </ButtonExternalLink>
