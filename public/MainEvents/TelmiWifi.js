@@ -15,6 +15,7 @@ import {readVoices} from './Helpers/ConsoleVoices.js'
 import {VOICES_VERSION} from './Helpers/ConsoleVoicesTexts.js'
 import {logger} from './Helpers/Logs.js'
 import {readJson, writeJson} from './Helpers/JsonFiles.js'
+import {setFailedProvider} from './Helpers/TasksRegistry.js'
 
 const log = logger('wifi')
 
@@ -154,35 +155,178 @@ function mainEventTelmiWifi(mainWindow) {
     }
   }
 
-  let transferTaskRunning = null, transferCancelled = false
-  const startTransfer = (host, token, stories) => {
-    if (transferCancelled || !stories.length) {
-      transferTaskRunning = null
-      mainWindow.webContents.send('stories-transfer-wifi-task', '', '', 0, 0)
-      return
+  // Stories sent over Wi-Fi: one queue for every console, run in the background and listed in Téléchargements.
+  // Kept in wifi-transfers.json, so what was not sent is sent after a restart. A console that does not answer
+  // (asleep, Wi-Fi off, out of range) is tried again later (30 s, 2, 5 then 10 min); a story cut in the middle
+  // resumes where it stopped (telmiRemote >= 5). What still fails waits in the failed list ("Retry").
+  const
+    TRANSFERS_FILE = 'wifi-transfers.json',
+    TRANSFER_RETRY_DELAYS = [30000, 120000, 300000, 600000],
+    // the console did not answer: worth trying again later; anything else (code, room...) is not
+    isUnreachable = (error) => typeof error === 'string' && error.startsWith('wifi-unreachable'),
+    consoleOf = (item) => readConsoles().find((c) => (item.consoleId && c.consoleId === item.consoleId) || c.host === item.host),
+    labelOf = (item) => {
+      const c = consoleOf(item)
+      return item.story.title + ' → ' + (c && c.name ? c.name : item.host)
+    }
+  let
+    transferTaskRunning = null, transferCancelled = false, transferRetryTimer = null,
+    transferQueue = [], transferCurrent = null, transferFailed = []
+  const
+    persistTransfers = () => {
+      try {
+        writeJson(getStoresPath(TRANSFERS_FILE), {
+          queue: [...(transferCurrent !== null ? [transferCurrent] : []), ...transferQueue]
+            .filter((it, k, all) => all.findIndex((x) => x.host === it.host && x.story.path === it.story.path) === k),
+          failed: transferFailed
+        })
+      } catch (e) {
+        log.warn('Wi-Fi transfers not saved: ' + e.message)
+      }
+    },
+    sendTransferWaiting = () => mainWindow.webContents.send('stories-transfer-wifi-waiting', transferQueue.map(labelOf)),
+    refreshDownloads = () => ipcMain.emit('downloads-get'),
+    // next story to send: the first one whose console is not being waited for (a console asleep does not hold
+    // up the others); none ready: a timer for the earliest retry
+    runTransfer = () => {
+      if (transferRetryTimer !== null) {
+        clearTimeout(transferRetryTimer)
+        transferRetryTimer = null
+      }
+      if (!transferQueue.length) {
+        transferCurrent = null
+        transferTaskRunning = null
+        persistTransfers()
+        mainWindow.webContents.send('stories-transfer-wifi-task', '', '', 0, 0)
+        return
+      }
+      const now = Date.now(), k = transferQueue.findIndex((it) => !it.notBefore || it.notBefore <= now)
+      if (k === -1) {
+        const next = Math.min(...transferQueue.map((it) => it.notBefore))
+        transferCurrent = null
+        transferTaskRunning = null
+        persistTransfers()
+        mainWindow.webContents.send('stories-transfer-wifi-task', labelOf(transferQueue[0]), 'wifi-transfer-waiting-console', 0, 0)
+        transferRetryTimer = setTimeout(() => {
+          transferRetryTimer = null
+          runTransfer()
+        }, Math.max(1000, next - now))
+        return
+      }
+      transferCancelled = false
+      const item = transferQueue.splice(k, 1)[0], c = consoleOf(item), label = labelOf(item)
+      transferCurrent = item
+      persistTransfers()
+      sendTransferWaiting()
+      if (c === undefined || !fs.existsSync(item.story.path)) {
+        transferFailed.push({...item, notBefore: undefined, error: c === undefined ? 'wifi-console-removed' : 'story-not-found'})
+        persistTransfers()
+        refreshDownloads()
+        return runTransfer()
+      }
+      mainWindow.webContents.send('stories-transfer-wifi-task', label, 'initialize', 0, 1)
+      let failure = null, done = false
+      transferTaskRunning = runProcess(
+        mainWindow,
+        path.join('Stories', 'StoryTransferWifi.js'),
+        [c.host, credentialOf(c), item.story.path],
+        () => {
+          done = true
+        },
+        (message, current, total) => mainWindow.webContents.send('stories-transfer-wifi-task', label, message, current, total),
+        (error) => {
+          failure = error
+        },
+        () => {
+          transferCurrent = null
+          transferTaskRunning = null
+          if (transferCancelled) {
+            log.info('Wi-Fi transfer cancelled: ' + label)
+          } else if (done) {
+            log.info('Sent over Wi-Fi: ' + label)
+            sendConsoles() // its list of stories, right away
+          } else {
+            const error = failure || 'build-interrupted', attempt = item.attempt || 1
+            if (isUnreachable(error) && attempt <= TRANSFER_RETRY_DELAYS.length) {
+              const delay = TRANSFER_RETRY_DELAYS[attempt - 1]
+              log.warn('Wi-Fi transfer interrupted (' + error + '), resumed in ' + Math.round(delay / 1000) + ' s or when the console answers: ' + label)
+              transferQueue.push({...item, attempt: attempt + 1, notBefore: Date.now() + delay})
+            } else {
+              log.error('Wi-Fi transfer failed: ' + label + ' — ' + error)
+              transferFailed.push({...item, attempt: 1, notBefore: undefined, error})
+              mainWindow.webContents.send('stories-transfer-wifi-error', label, error)
+            }
+          }
+          persistTransfers()
+          refreshDownloads()
+          runTransfer()
+        }
+      )
+    },
+    enqueueTransfers = (items) => {
+      const same = (a, b) => a.host === b.host && a.story.path === b.story.path
+      const fresh = items.filter((it) => !transferQueue.some((x) => same(x, it)) && !(transferCurrent !== null && same(transferCurrent, it)))
+      transferFailed = transferFailed.filter((f) => !fresh.some((it) => same(it, f)))
+      transferQueue.push(...fresh)
+      persistTransfers()
+      if (transferTaskRunning === null) {
+        runTransfer()
+      } else {
+        sendTransferWaiting()
+      }
     }
 
-    const story = stories.shift()
-    mainWindow.webContents.send('stories-transfer-wifi-task', story.title, 'initialize', 0, 1)
-    mainWindow.webContents.send('stories-transfer-wifi-waiting', stories)
-
-    transferTaskRunning = runProcess(
-      mainWindow,
-      path.join('Stories', 'StoryTransferWifi.js'),
-      [host, token, story.path],
-      () => {},
-      (message, current, total) => mainWindow.webContents.send('stories-transfer-wifi-task', story.title, message, current, total),
-      (error) => mainWindow.webContents.send('stories-transfer-wifi-error', story.title, error),
-      () => startTransfer(host, token, stories)
-    )
+  // a console waited for answers again: its stories are sent now, not at the end of the delay
+  const resumeTransfersNow = (host) => {
+    let changed = false
+    transferQueue = transferQueue.map((it) => {
+      const c = consoleOf(it)
+      if (it.notBefore && c !== undefined && c.host === host) {
+        changed = true
+        return {...it, notBefore: undefined}
+      }
+      return it
+    })
+    if (changed && transferTaskRunning === null) {
+      log.info('Console back (' + host + '): Wi-Fi transfers resumed')
+      runTransfer()
+    }
   }
+
+  setFailedProvider(() => transferFailed.map((f) => ({task: 'stories-transfer-wifi', title: labelOf(f), error: f.error || ''})))
+  ipcMain.on('stories-transfer-wifi-retry', (event, title) => {
+    const again = transferFailed.filter((f) => title === undefined || labelOf(f) === title)
+    transferFailed = transferFailed.filter((f) => !again.includes(f))
+    enqueueTransfers(again.map((f) => ({host: f.host, consoleId: f.consoleId, story: f.story, attempt: 1})))
+    refreshDownloads()
+  })
+  ipcMain.on('downloads-dismiss', (event, task, title) => {
+    if (task === 'stories-transfer-wifi') {
+      transferFailed = transferFailed.filter((f) => labelOf(f) !== title)
+      persistTransfers()
+      refreshDownloads()
+    }
+  })
+  // what was not sent before Telmi Sync was closed
+  setTimeout(() => {
+    const saved = readJson(getStoresPath(TRANSFERS_FILE), null)
+    if (saved !== null && typeof saved === 'object') {
+      transferFailed = Array.isArray(saved.failed) ? saved.failed.filter((f) => f && f.story) : []
+      const queue = Array.isArray(saved.queue) ? saved.queue.filter((it) => it && it.story && it.host) : []
+      if (queue.length) {
+        log.info('Resuming ' + queue.length + ' Wi-Fi transfer(s)')
+        enqueueTransfers(queue.map((it) => ({...it, attempt: 1, notBefore: undefined})))
+      }
+      refreshDownloads()
+    }
+  }, 10000)
 
   // Automatic update: every minute, consoles with autoSync get the new versions of the packs they already have
   // (a season pack rebuilt with new episodes, a story updated from a store). Runs while Telmi Sync is open.
   let autoSyncRunning = false
   const autoSync = async () => {
     // never while something else talks to a console (a Telmi OS update restarts it)
-    if (autoSyncRunning || transferTaskRunning !== null || musicTaskRunning !== null || updateTaskRunning !== null) {
+    if (autoSyncRunning || transferTaskRunning !== null || transferRetryTimer !== null || musicTaskRunning !== null || updateTaskRunning !== null) {
       return
     }
     autoSyncRunning = true
@@ -242,15 +386,32 @@ function mainEventTelmiWifi(mainWindow) {
   })
 
   ipcMain.on('stories-transfer-wifi', (event, host, token, stories) => {
-    transferCancelled = false
-    startTransfer(host, credentialFor(host, token), [...stories])
+    const c = findConsole(host)
+    if (c === undefined) {
+      return mainWindow.webContents.send('stories-transfer-wifi-error', '', 'wifi-console-removed')
+    }
+    if (token && !c.credential && c.token !== token) {
+      writeConsoles(readConsoles().map((x) => x.host === host ? {...x, token} : x))
+    }
+    enqueueTransfers(stories.map((st) => ({host, consoleId: c.consoleId, story: {title: st.title, path: st.path, uuid: st.uuid}, attempt: 1})))
   })
 
+  // cancel: the story being sent stops, the ones waiting for this window are dropped too
   ipcMain.on('stories-transfer-wifi-cancel', () => {
     transferCancelled = true
-    if (transferTaskRunning !== null) {
+    transferQueue = []
+    if (transferRetryTimer !== null) {
+      clearTimeout(transferRetryTimer)
+      transferRetryTimer = null
+    }
+    if (transferTaskRunning === null) {
+      transferCurrent = null
+      mainWindow.webContents.send('stories-transfer-wifi-task', '', '', 0, 0)
+    }
+    if (transferTaskRunning !== null && transferTaskRunning.process) {
       transferTaskRunning.process.kill()
     }
+    persistTransfers()
   })
 
   ipcMain.on('wifi-consoles-get', () => sendConsoles())
@@ -579,6 +740,12 @@ function mainEventTelmiWifi(mainWindow) {
         return false
       }
     }))
+    // transfers waiting for a console that answers again: resumed now
+    consoles.forEach((c, k) => {
+      if (answers[k] === true && transferQueue.some((it) => it.notBefore)) {
+        resumeTransfersNow(c.host)
+      }
+    })
     if ((answers.includes(false) || !consoles.length) && Date.now() - lastSearch > 120000) {
       lastSearch = Date.now()
       await discover(false)

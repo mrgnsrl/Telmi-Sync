@@ -98,7 +98,7 @@ function mainEventFreeMusic(mainWindow) {
       () => {
         fs.rmSync(jsonPath, {force: true})
         mainWindow.webContents.send('free-music-download-task', '', '', 0, 0)
-        ipcMain.emit('local-music-get')
+        ipcMain.emit('local-musics-get')
       }
     )
   })

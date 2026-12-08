@@ -2,7 +2,7 @@ import {dialog, ipcMain, shell} from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
 import runProcess from './Processes/RunProcess.js'
-import {getLibraryLocation, setLibraryLocation, setTmpLocation} from './Helpers/AppPaths.js'
+import {getLibraryLocation, getTmpPath, setLibraryLocation, setTmpLocation} from './Helpers/AppPaths.js'
 import {LOGS_DIR, clearLogs, logger, readLogs} from './Helpers/Logs.js'
 import {tasksSnapshot} from './Helpers/TasksRegistry.js'
 
@@ -10,10 +10,35 @@ const log = logger('library')
 
 // Where the library is (stories, music, temporary files): chosen in the Telmi Sync settings.
 function mainEventLibrary(mainWindow) {
+  // Free space of the disks Telmi Sync writes on (Téléchargements tab): the library, and the temporary folder
+  // when it is on another disk. null for a disk not plugged in.
+  const space = (dir) => {
+    try {
+      const st = fs.statfsSync(dir)
+      return {path: dir, free: st.bavail * st.bsize, total: st.blocks * st.bsize, device: fs.statSync(dir).dev}
+    } catch (e) {
+      return null
+    }
+  }
+  ipcMain.on('storage-get', () => {
+    const location = getLibraryLocation(), library = location.missing ? null : space(location.current)
+    let tmp = null
+    try {
+      tmp = space(getTmpPath())
+    } catch (e) {
+      tmp = null
+    }
+    mainWindow.webContents.send('storage-data', {
+      library,
+      libraryPath: location.missing ? location.configured : location.current,
+      tmp: tmp !== null && library !== null && tmp.device !== library.device ? tmp : null
+    })
+  })
+
   const refresh = () => {
     mainWindow.webContents.send('library-location-data', getLibraryLocation())
     ipcMain.emit('local-stories-get')
-    ipcMain.emit('local-music-get')
+    ipcMain.emit('local-musics-get')
   }
 
   ipcMain.on('library-location-get', () => mainWindow.webContents.send('library-location-data', getLibraryLocation()))

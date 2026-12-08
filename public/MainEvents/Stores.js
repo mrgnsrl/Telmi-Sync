@@ -36,15 +36,18 @@ const QUEUE_FILE = 'downloads-queue.json'
 const MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 
 const
-  freeBytes = () => {
+  freeOn = (dir) => {
     try {
-      const st = fs.statfsSync(getTmpPath())
+      const st = fs.statfsSync(dir)
       return st.bavail * st.bsize
     } catch (e) {
       return Infinity
     }
   },
+  // the temporary folder and the library can be on two disks: the fuller one decides
+  freeBytes = () => Math.min(freeOn(getTmpPath()), freeOn(getLibraryLocation().current)),
   diskFull = () => freeBytes() < MIN_FREE_BYTES,
+  LOW_FREE_BYTES = 5 * 1024 * 1024 * 1024,
   // left over by a build stopped abruptly (Telmi Sync closed, crash): removed at start
   cleanBuilderTmp = () => {
     try {
@@ -244,6 +247,24 @@ function mainEventStores(mainWindow) {
     persistQueues()
     sendDownloads()
   })
+  // the lists (Synchronize, Studio...) show each story as soon as it is ready, not at the end of the whole queue
+  let refreshTimer = null
+  const refreshLocalStories = () => {
+    clearTimeout(refreshTimer)
+    refreshTimer = setTimeout(() => ipcMain.emit('local-stories-get'), 1500)
+  }
+
+  // under 5 GB: said once an hour, before downloads stop (2 GB)
+  let lowSpaceWarnedAt = 0
+  const warnLowSpace = () => {
+    const free = freeBytes()
+    if (free >= MIN_FREE_BYTES && free < LOW_FREE_BYTES && Date.now() - lowSpaceWarnedAt > 3600000) {
+      lowSpaceWarnedAt = Date.now()
+      log.warn('Low disk space: ' + Math.round(free / 1e8) / 10 + ' GB free')
+      mainWindow.webContents.send('error-warning', {title: 'storage-low-title', message: 'storage-low-message'})
+    }
+  }
+
   const runDownload = () => {
     if (!downloadQueue.length) {
       downloadTaskRunning = null
@@ -251,6 +272,7 @@ function mainEventStores(mainWindow) {
       return ipcMain.emit('local-stories-get')
     }
 
+    warnLowSpace()
     if (diskFull() || libraryMissing()) {
       // not enough space, or the library disk unplugged: everything waiting goes to the failed list ("Retry" later)
       const reason = libraryMissing() ? 'library-missing' : 'disk-full'
@@ -271,6 +293,8 @@ function mainEventStores(mainWindow) {
       path.join('Store', 'StoreDownload.js'),
       [story.download],
       () => {
+        log.info('Downloaded: ' + story.title)
+        refreshLocalStories()
       },
       (message, current, total) => {
         notify('store-download-task', story.title, message, current, total)
@@ -335,6 +359,7 @@ function mainEventStores(mainWindow) {
 
 
   const runBuild = (audioList, attempt) => {
+    warnLowSpace()
     if (diskFull() || libraryMissing()) {
       const reason = libraryMissing() ? 'library-missing' : 'disk-full'
       buildFailed = {...audioList, error: reason}
@@ -493,6 +518,7 @@ function mainEventStores(mainWindow) {
       return onDone()
     }
 
+    warnLowSpace()
     if (diskFull() || libraryMissing()) {
       const reason = libraryMissing() ? 'library-missing' : 'disk-full'
       const stopped = [...queue.splice(0).map((it) => ({storeUrl, storeInfo, planItem: {...it, attempt: 1}, options, title: it.title})),
@@ -525,6 +551,7 @@ function mainEventStores(mainWindow) {
         built = true
         log.info('Season pack built: ' + audioList.title + ' (' + planItem.episodes.length + ' episodes)')
         writeSeasonPack(planItem.key, makeRecord(storeUrl, planItem, audioList))
+        refreshLocalStories()
         if (auto) {
           addAutoPack(audioList.uuid)
           mainWindow.webContents.send('season-packs-auto-built', audioList.title)

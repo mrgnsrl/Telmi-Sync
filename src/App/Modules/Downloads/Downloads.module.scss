@@ -101,3 +101,41 @@
 .buttonPrimary {
   background-color: $orange;
 }
+
+.storageRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid $white15;
+}
+
+.storageHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.storageBar {
+  height: 8px;
+  border-radius: 4px;
+  background: $white15;
+  overflow: hidden;
+}
+
+.storageUsed {
+  height: 100%;
+  border-radius: 4px;
+}
+
+.storage-ok {
+  background: $green;
+}
+
+.storage-low {
+  background: $orange;
+}
+
+.storage-critical {
+  background: $red;
+}

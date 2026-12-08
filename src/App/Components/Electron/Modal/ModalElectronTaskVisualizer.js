@@ -13,7 +13,7 @@ const
   {ipcRenderer} = window.require('electron'),
   // downloads: shown in the corner card by default (setting downloadsInBackground), with a "Retry" button
   // for what still failed after the automatic attempts (<task>-retry in the main process)
-  DOWNLOAD_TASKS = ['store-download', 'store-build', 'season-packs-build'],
+  DOWNLOAD_TASKS = ['store-download', 'store-build', 'season-packs-build', 'stories-transfer-wifi'],
   // transfers too start in the corner card (and show in the Téléchargements tab), but have nothing to retry
   BACKGROUND_TASKS = [...DOWNLOAD_TASKS, 'stories-transfer', 'musics-transfer', 'stories-transfer-wifi', 'music-transfer-wifi', 'telmios-update', 'telmios-wifi-update', 'free-music-download']
 

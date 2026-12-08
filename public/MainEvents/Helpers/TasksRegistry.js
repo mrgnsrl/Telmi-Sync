@@ -2,18 +2,18 @@
 // started them. Fed by the progress messages the tasks already send to the window (<task>-task / -waiting / -error).
 const
   TRACKED = /^(store-download|store-build|season-packs-build|stories-transfer|musics-transfer|stories-transfer-wifi|music-transfer-wifi|telmios-update|telmios-wifi-update|free-music-download)-(task|waiting|error)$/,
-  // these keep their failed items themselves (Stores.js) and can retry them
-  RETRYABLE = ['store-download', 'store-build', 'season-packs-build'],
+  // these keep their failed items themselves (Stores.js, TelmiWifi.js) and can retry them
+  RETRYABLE = ['store-download', 'store-build', 'season-packs-build', 'stories-transfer-wifi'],
   running = {},
   waiting = {},
   errors = []
 
-let failedProvider = () => []
+const failedProviders = []
 
 const
-  // Stores.js gives the failed downloads it can retry
+  // Stores.js and TelmiWifi.js give the failed items they can retry
   setFailedProvider = (provider) => {
-    failedProvider = provider
+    failedProviders.push(provider)
   },
 
   // true when the message concerns a tracked task (the tab must then be refreshed)
@@ -50,7 +50,7 @@ const
   tasksSnapshot = () => ({
     running: Object.values(running),
     waiting: Object.entries(waiting).flatMap(([task, titles]) => titles.map((title) => ({task, title}))),
-    failed: [...failedProvider().map((f) => ({...f, retryable: true})), ...errors]
+    failed: [...failedProviders.flatMap((provider) => provider()).map((f) => ({...f, retryable: true})), ...errors]
   })
 
 export {RETRYABLE, setFailedProvider, trackTask, dismissError, tasksSnapshot}

@@ -184,8 +184,9 @@ test('pairing then signed requests and checked uploads', async () => {
   close(server)
 })
 
-const mockConsoleV4 = (token, freeSpace) => {
+const mockConsoleV4 = (token, freeSpace, version = 4, flaky = 0) => {
   const files = new Map(), calls = []
+  let failures = flaky
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x')
     const send = (code, obj) => { res.writeHead(code, {'Content-Type': 'application/json'}); res.end(JSON.stringify(obj)) }
@@ -194,10 +195,15 @@ const mockConsoleV4 = (token, freeSpace) => {
     req.on('end', () => {
       if (url.pathname === '/api/info') {
         const used = [...files.values()].reduce((a, b) => a + b.length, 0)
-        return send(200, {telmiRemote: 4, name: 'Salon', freeSpace: freeSpace - used})
+        return send(200, {telmiRemote: version, name: 'Salon', freeSpace: freeSpace - used})
       }
       if (req.headers['x-telmi-token'] !== token) return send(401, {error: 'bad access code'})
-      calls.push(req.method + ' ' + url.pathname)
+      calls.push(req.method + ' ' + url.pathname + (url.pathname === '/api/upload' ? ' ' + url.searchParams.get('path') : ''))
+      if (url.pathname === '/api/files' && version >= 5) {
+        const p = url.searchParams.get('path') + '/'
+        return send(200, [...files.keys()].filter((k) => k.startsWith(p)).map((k) => ({path: k.slice(p.length), size: files.get(k).length})))
+      }
+      if (url.pathname === '/api/upload' && failures > 0) { failures--; return req.socket.destroy() }
       if (url.pathname === '/api/upload') { files.set(url.searchParams.get('path'), Buffer.concat(chunks)); return send(200, {ok: true}) }
       if (url.pathname === '/api/item' && req.method === 'DELETE') {
         const p = url.searchParams.get('path'), keys = [...files.keys()].filter((k) => k.startsWith(p + '/'))
@@ -231,7 +237,7 @@ test('telmiRemote 4: sent under a hidden name, then moved in place', async () =>
   files.set('Stories/.Conte.partial/junk.mp3', Buffer.from('cut'))
   await transferStory({hostname: '127.0.0.1', port, token: '123456'}, makeStory(1000))
   assert.deepEqual([...files.keys()].sort(), ['Stories/Conte/audios/a.mp3', 'Stories/Conte/nodes.json'])
-  assert.ok(calls.some((c) => c === 'PUT /api/upload') && calls[calls.length - 1] === 'PUT /api/move')
+  assert.ok(calls.some((c) => c.startsWith('PUT /api/upload')) && calls[calls.length - 1] === 'PUT /api/move')
   close(server)
 })
 
@@ -242,5 +248,15 @@ test('no room on the console: clean error, nothing sent', async () => {
     (e) => e.local === true && /^disk-full-error : console/.test(e.message)
   )
   assert.equal(files.size, 0)
+  close(server)
+})
+
+test('telmiRemote 5: a cut transfer resumes, received files are not sent again, a blip is retried', async () => {
+  const {server, files, calls} = mockConsoleV4('123456', 500e6, 5, 1), port = await listen(server)
+  files.set('Stories/.Conte.partial/nodes.json', Buffer.from('{}'))
+  await transferStory({hostname: '127.0.0.1', port, token: '123456'}, makeStory(1000))
+  assert.deepEqual([...files.keys()].sort(), ['Stories/Conte/audios/a.mp3', 'Stories/Conte/nodes.json'])
+  assert.equal(calls.filter((c) => c.endsWith('nodes.json')).length, 0)
+  assert.equal(calls.filter((c) => c.endsWith('a.mp3')).length, 2) // cut once, then sent
   close(server)
 })

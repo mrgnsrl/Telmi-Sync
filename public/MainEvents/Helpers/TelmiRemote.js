@@ -122,6 +122,20 @@ const
    * sent again with a fresh nonce). bodySha: SHA-256 of the body (computed for Buffers).
    */
   TRANSFER_MARGIN = 20 * 1024 * 1024,
+  FILE_RETRY_DELAYS = [3000, 10000],
+  // network failures are tried again; a refusal of the console (wrong code, invalid path, full) is not
+  withRetries = async (fn, delays = FILE_RETRY_DELAYS) => {
+    for (let k = 0; ; k++) {
+      try {
+        return await fn()
+      } catch (e) {
+        if (k >= delays.length || (typeof e.status === 'number' && e.status !== 503)) {
+          throw e
+        }
+        await new Promise((resolve) => setTimeout(resolve, delays[k]))
+      }
+    }
+  },
   request = async (remote, method, apiPath, query, body, bodyLength, bodySha) => {
     const sha = Buffer.isBuffer(body) ? sha256Hex(body) : bodySha
     const send = (r) => rawRequest(r, method, apiPath, query, typeof body === 'function' ? body() : body, bodyLength, sha)
@@ -160,6 +174,8 @@ const
   }),
   setName = (remote, name) => request(remote, 'PUT', '/api/name', {name}),
   deleteItem = (remote, relPath) => request(remote, 'DELETE', '/api/item', {path: relPath}),
+  // files already received in Stories/.<name>.partial: [{path, size}] (telmiRemote >= 5)
+  listReceived = (remote, relPath) => request(remote, 'GET', '/api/files', {path: relPath}),
   uploadFile = async (remote, relPath, localFile) =>
     request(remote, 'PUT', '/api/upload', {path: relPath}, () => fs.createReadStream(localFile), fs.statSync(localFile).size, await sha256File(localFile)),
   uploadVoice = (remote, id, localFile) => uploadFile(remote, 'Voice/' + id + '.mp3', localFile),
@@ -187,9 +203,9 @@ const
   // Sends one track (Artist_Album_Track_Title.mp3 + its .png cover) to the console Music folder.
   transferMusic = async (remote, id, mp3Path, pngPath) => {
     if (pngPath && fs.existsSync(pngPath)) {
-      await uploadFile(remote, 'Music/' + id + '.png', pngPath)
+      await withRetries(() => uploadFile(remote, 'Music/' + id + '.png', pngPath))
     }
-    await uploadFile(remote, 'Music/' + id + '.mp3', mp3Path)
+    await withRetries(() => uploadFile(remote, 'Music/' + id + '.mp3', mp3Path))
   },
 
   // Local tracks missing on the console (remote: file names from GET /api/list?type=music).
@@ -237,6 +253,8 @@ const
   // telmiRemote >= 4: uploaded under a hidden name (".name.partial") then put in place in one move, so a transfer cut
   // in the middle never leaves a broken story nor removes the previous version. The free space is checked first:
   // without room for both versions, the previous one is removed before sending.
+  // telmiRemote >= 5: a transfer cut earlier resumes, the files already received (listed with their size) are skipped.
+  // Each file is tried 3 times (a Wi-Fi blip, the console busy for a moment) before giving up.
   transferStory = async (remote, storyPath, onProgress = () => {}) => {
     const
       name = path.basename(storyPath),
@@ -256,15 +274,27 @@ const
       freeSpace = async () => {
         try {
           const info = await getInfo(remote)
-          return {atomic: (info.telmiRemote || 0) >= 4, free: typeof info.freeSpace === 'number' ? info.freeSpace : Infinity}
+          return {
+            atomic: (info.telmiRemote || 0) >= 4,
+            resumable: (info.telmiRemote || 0) >= 5,
+            free: typeof info.freeSpace === 'number' ? info.freeSpace : Infinity
+          }
         } catch (e) {
-          return {atomic: false, free: Infinity}
+          return {atomic: false, resumable: false, free: Infinity}
         }
       }
-    let {atomic, free} = await freeSpace()
-    if (atomic) {
-      await removeIfThere(partialRel) // left by a transfer cut earlier
+    let {atomic, resumable, free} = await freeSpace(), received = new Map()
+    if (resumable) {
+      try {
+        received = new Map((await listReceived(remote, partialRel)).map((f) => [f.path, f.size]))
+      } catch (e) {
+        received = new Map()
+      }
+    } else if (atomic) {
+      await removeIfThere(partialRel) // left by a transfer cut earlier, cannot be resumed
     }
+    const alreadyThere = [...received.values()].reduce((acc, size) => acc + size, 0)
+    free += alreadyThere
     if (free < needed + TRANSFER_MARGIN) {
       await removeIfThere(finalRel)
       free = (await freeSpace()).free
@@ -278,7 +308,11 @@ const
     let i = 0
     for (const file of files) {
       onProgress(i++, files.length)
-      await uploadFile(remote, target + '/' + file, path.join(storyPath, file))
+      const local = path.join(storyPath, file)
+      if (received.get(file) === fs.statSync(local).size) {
+        continue // received before the cut (uploads are checked and renamed on the console: complete)
+      }
+      await withRetries(() => uploadFile(remote, target + '/' + file, local))
     }
     if (atomic) {
       await request(remote, 'PUT', '/api/move', {from: partialRel, to: finalRel})

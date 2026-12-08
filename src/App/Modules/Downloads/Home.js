@@ -4,6 +4,7 @@ import {useElectronEmitter, useElectronListener} from '../../Components/Electron
 import TopBar from '../../Layout/TopBar/TopBar.js'
 import AppContainer from '../../Layout/Container/AppContainer.js'
 import ProgressBar from '../../Components/ProgressBar/ProgressBar.js'
+import StoragePanel from './StoragePanel.js'
 
 import styles from './Downloads.module.scss'
 
@@ -27,6 +28,7 @@ function Downloads() {
     <TopBar currentModule="Downloads"/>
     <AppContainer>
       <div className={styles.page}>
+        <StoragePanel/>
         {empty && <p className={styles.empty}>{getLocale('downloads-empty')}</p>}
         {
           downloads.running.length > 0 && <section className={styles.section}>
