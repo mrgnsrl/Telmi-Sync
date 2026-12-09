@@ -22,6 +22,15 @@ const
     }
   },
 
+  // true when the SD card of a console already has the current messages
+  sdVoicesUpToDate = (drive) => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(drive, 'Saves', '.voice', 'version.json')).toString('utf8')).version === VOICES_VERSION
+    } catch (e) {
+      return false
+    }
+  },
+
   // Copies the voices on the SD card of a console (nothing if not generated).
   copyVoicesToSd = (drive) => {
     const voices = readVoices()
@@ -31,7 +40,8 @@ const
     const dst = path.join(drive, 'Saves', '.voice')
     fs.mkdirSync(dst, {recursive: true})
     voices.forEach((v) => fs.copyFileSync(v.file, path.join(dst, v.id + '.mp3')))
+    fs.writeFileSync(path.join(dst, 'version.json'), JSON.stringify({version: VOICES_VERSION}))
     return true
   }
 
-export {VOICES_VERSION, VOICE_TEXTS, getVoicesPath, readVoices, copyVoicesToSd}
+export {VOICES_VERSION, VOICE_TEXTS, getVoicesPath, readVoices, copyVoicesToSd, sdVoicesUpToDate}

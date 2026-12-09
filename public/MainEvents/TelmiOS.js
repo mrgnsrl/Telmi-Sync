@@ -3,6 +3,8 @@ import * as drivelist from 'drivelist'
 import {parseTelmiOSAutorun} from './Helpers/InfFiles.js'
 import {readTelmiOSParameters, saveTelmiOSParameters} from './Helpers/TelmiOS.js'
 import runProcess from './Processes/RunProcess.js'
+import {copyVoicesToSd, sdVoicesUpToDate} from './Helpers/ConsoleVoices.js'
+import {ensureVoices} from './Helpers/ConsoleVoicesRunner.js'
 import * as path from 'path'
 import * as fs from 'fs'
 
@@ -21,6 +23,16 @@ function mainEventTelmiOS(mainWindow) {
       const telmiOS = parseTelmiOSAutorun(drive)
       if (telmiOS !== null) {
         mainWindow.webContents.send('telmios-data', readTelmiOSParameters({drive, telmiOS}))
+        // spoken messages (battery, favorites, names of the menu cards): kept up to date on the card by themselves
+        if (!sdVoicesUpToDate(drive)) {
+          ensureVoices(mainWindow, () => {
+            try {
+              copyVoicesToSd(drive)
+            } catch (e) {
+              console.error('voices-copy : ' + (e && e.message))
+            }
+          })
+        }
         return
       }
     }
@@ -28,6 +40,8 @@ function mainEventTelmiOS(mainWindow) {
     mainWindow.webContents.send('telmios-data', null)
   }
 
+  // ready before the first console is plugged in or reached over Wi-Fi
+  setTimeout(() => ensureVoices(mainWindow), 20000)
   setInterval(checkUsbDevices, 5000)
   setTimeout(checkUsbDevices, 500)
 

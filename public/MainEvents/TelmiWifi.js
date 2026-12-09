@@ -13,6 +13,7 @@ import {getClientId} from './Helpers/TelmiClient.js'
 import {getHolidays} from './Helpers/SchoolHolidays.js'
 import {readVoices} from './Helpers/ConsoleVoices.js'
 import {VOICES_VERSION} from './Helpers/ConsoleVoicesTexts.js'
+import {ensureVoices} from './Helpers/ConsoleVoicesRunner.js'
 import {logger} from './Helpers/Logs.js'
 import {readJson, writeJson} from './Helpers/JsonFiles.js'
 import {setFailedProvider} from './Helpers/TasksRegistry.js'
@@ -117,17 +118,8 @@ function mainEventTelmiWifi(mainWindow) {
     return c !== undefined ? credentialOf(c) : token
   }
 
-  // Spoken messages (battery, daily limit, favorites), generated once with Piper then sent to every console
-  let voicesRunning = false
-  const generateVoices = () => {
-    if (voicesRunning) {
-      return
-    }
-    voicesRunning = true
-    runProcess(mainWindow, path.join('TelmiOS', 'ConsoleVoices.js'), [], () => {}, () => {}, () => {}, () => {
-      voicesRunning = false
-    })
-  }
+  // Spoken messages (battery, daily limit, favorites, menu cards), generated once with Piper then sent to every console
+  const generateVoices = () => ensureVoices(mainWindow)
 
   // Background care of the consoles: school holidays of the chosen zone and spoken messages, kept up to date.
   const holidaysSent = new Map() // host -> day
