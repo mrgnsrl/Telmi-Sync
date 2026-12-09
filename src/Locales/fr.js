@@ -665,6 +665,9 @@ const fr = {
   'free-music-jamendo-key-missing': 'Jamendo demande une clé gratuite : créez-la sur devportal.jamendo.com (application non commerciale) et collez-la dans les paramètres de Telmi Sync.',
   'jamendo-client-id': 'Clé Jamendo (client ID)',
   'jamendo-client-id-help': 'Pour l\'onglet Musique libre : clé gratuite à créer sur devportal.jamendo.com.',
+  'downloads-kind-stories-import': 'Import d\'histoires',
+  'downloads-kind-music-import': 'Import de musique',
+  'import-background': 'Import lancé en arrière-plan ({0} fichier(s)) : suis-le dans Téléchargements',
   'downloads-kind-free-music-download': 'Musique libre',
 }
 

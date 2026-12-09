@@ -1,0 +1,16 @@
+@import '../../variables';
+
+.notice {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1000;
+  max-width: 360px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: $purple2;
+  border: 1px solid $white20;
+  color: $white;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}

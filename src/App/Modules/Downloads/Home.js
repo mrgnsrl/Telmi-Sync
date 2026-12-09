@@ -15,8 +15,8 @@ const
 
 // three groups, each with what is running, waiting and failed
 const GROUPS = [
-  {key: 'stories', tasks: ['store-download', 'store-build', 'season-packs-build', 'packs-repair']},
-  {key: 'music', tasks: ['free-music-download']},
+  {key: 'stories', tasks: ['store-download', 'store-build', 'season-packs-build', 'packs-repair', 'stories-import']},
+  {key: 'music', tasks: ['free-music-download', 'music-import']},
   {key: 'consoles', tasks: ['stories-transfer', 'musics-transfer', 'stories-transfer-wifi', 'music-transfer-wifi', 'telmios-update', 'telmios-wifi-update']}
 ]
 
