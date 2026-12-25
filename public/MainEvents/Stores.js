@@ -619,9 +619,11 @@ function mainEventStores(mainWindow) {
   let autoRunning = false
   // Every followed podcast is read, and all their packs to create or update go in the build queue at once
   // (it used to wait until the first podcast was fully built before even looking at the second one).
-  const autoUpdate = async (onlyUrl = null) => {
+  // manual: "Update now" button of the Podcasts tab, the podcasts not followed but with packs on the computer get
+  // their existing packs updated with the new episodes too (no new season created for them)
+  const autoUpdate = async (onlyUrl = null, manual = false) => {
     if (autoRunning) {
-      return setTimeout(() => autoUpdate(onlyUrl), 30000)
+      return setTimeout(() => autoUpdate(onlyUrl, manual), 30000)
     }
     if (libraryMissing()) {
       return log.warn('Automatic download skipped: the library disk is not plugged in')
@@ -631,9 +633,9 @@ function mainEventStores(mainWindow) {
       // "remove podcast ads" on: the podcasts not followed but with packs on the computer get their existing packs
       // rebuilt without ads too (no new season created for them)
       const follows = autoFollows(), params = getTelmiSyncParams(), adsOnly = new Set()
-      if (params.podcastsRemoveAds === true) {
+      if (params.podcastsRemoveAds === true || manual) {
         Object.values(readSeasonPacks()).forEach((r) => {
-          if (r.adsRemoved !== true && typeof r.storeUrl === 'string' && follows[r.storeUrl] === undefined) {
+          if ((manual || r.adsRemoved !== true) && typeof r.storeUrl === 'string' && follows[r.storeUrl] === undefined) {
             follows[r.storeUrl] = {options: params.podcastsAutoOptions || {}, general: true}
             adsOnly.add(r.storeUrl)
           }
@@ -818,6 +820,10 @@ function mainEventStores(mainWindow) {
   setInterval(() => autoUpdate(), AUTO_CHECK_INTERVAL)
 
   ipcMain.on('season-packs-auto-run', () => autoUpdate())
+  ipcMain.on('podcasts-update-now', () => {
+    log.info('Podcasts updated by hand (Podcasts tab)')
+    autoUpdate(null, true)
+  })
   const sendFollows = () => mainWindow.webContents.send('season-packs-follows-data', Object.keys(readFollows()))
   ipcMain.on('season-packs-follows-get', sendFollows)
   // options: labels, question... as for season-packs-build (the texts of the parent's language)

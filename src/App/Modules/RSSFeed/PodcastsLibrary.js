@@ -29,6 +29,7 @@ function PodcastsLibrary({onOpen}) {
     [search, setSearch] = useState(''),
     [results, setResults] = useState(null),
     [error, setError] = useState(null),
+    [updateAsked, setUpdateAsked] = useState(false),
     labels = useMemo(
       () => seasonPackLabels(getLocale),
       [getLocale]
@@ -90,6 +91,21 @@ function PodcastsLibrary({onOpen}) {
     {currentTab === 'mine' && <section className={styles.section}>
       {followed === null && <p className={styles.muted}>{getLocale('wifi-settings-loading')}</p>}
       {followed !== null && !followed.length && <p className={styles.muted}>{getLocale('podcasts-mine-empty')}</p>}
+      {
+        followed !== null && followed.length > 0 && <div className={styles.updateBar}>
+          <button className={styles.updateButton}
+                  disabled={updateAsked}
+                  title={getLocale('podcasts-update-now-help')}
+                  onClick={() => {
+                    setUpdateAsked(true)
+                    ipcRenderer.send('podcasts-update-now')
+                    setTimeout(() => setUpdateAsked(false), 30000)
+                  }}>
+            <span className={styles.updateIcon}>{'\uf021'}</span>{getLocale('podcasts-update-now')}
+          </button>
+          <span className={styles.muted}>{getLocale(updateAsked ? 'podcasts-update-now-started' : 'podcasts-update-now-help')}</span>
+        </div>
+      }
       <div className={styles.grid}>
         {
           (followed || []).map((p) => <PodcastCard key={p.store.url}
