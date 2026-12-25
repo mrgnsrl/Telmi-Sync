@@ -342,6 +342,11 @@ function main(jsonPath) {
     // "compact" podcasts: one channel and the quick encoder setting; otherwise the usual stereo quality
     build.convertOptions = audioList.monoAudio === true ? {mono: true, fast: true} : {}
     build.removeAds = audioList.removeAds === true
+    // a previous version built before "remove podcast ads": its episodes still have their ads, downloaded again
+    if (build.removeAds && build.reuse.size && !packFoldersOf(metadata.uuid).some((dir) => fs.existsSync(path.join(dir, 'audios', 'ads-removed.json')))) {
+      log.info('previous version built with its ads: every episode downloaded again (' + metadata.title + ')')
+      build.reuse = new Map()
+    }
     if (build.reuse.size) {
       log.info(build.reuse.size + ' episode(s) of the previous version reused: ' + metadata.title)
     }
@@ -506,6 +511,10 @@ function main(jsonPath) {
                               fs.writeFileSync(path.join(dstPathAudio, 'sources.json'), JSON.stringify(
                                 Object.fromEntries(Object.entries(audioListNodes.audioToPath).flatMap(([url, files]) => files.map((f) => [f, url])))
                               ))
+                              // built with "remove podcast ads": its episodes can be reused as they are by the next update
+                              if (build.removeAds) {
+                                fs.writeFileSync(path.join(dstPathAudio, 'ads-removed.json'), JSON.stringify({episodes: stats.adsEpisodes, seconds: Math.round(stats.adsSeconds)}))
+                              }
                               // the previous version, also when its title (so its folder name) changed
                               packFoldersOf(metadata.uuid).filter((dir) => dir !== finalPath).forEach((dir) => rmDirectory(dir))
                               rmDirectory(finalPath)

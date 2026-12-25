@@ -151,6 +151,19 @@ test('plan: new, up to date, update with new episode, deleted local pack rebuilt
   assert.deepEqual(planSeasonPacks(url, 'Podcast', eps, records, ['u1']).map((p) => p.status), ['new', 'uptodate'])
 })
 
+test('plan: "remove podcast ads" turned on, the packs built with their ads are rebuilt once', () => {
+  const url = 'https://feed', eps = [ep(1, 1), ep(2, 2)], records = {}
+  planSeasonPacks(url, 'Podcast', eps, {}, []).forEach((p, i) => {
+    records[p.key] = makeRecord(url, p, buildSeasonAudioList(p, {cover: 'c'}, {uuid: 'u' + i}), 0)
+  })
+  assert.deepEqual(planSeasonPacks(url, 'Podcast', eps, records, ['u0', 'u1'], {}, true).map((p) => p.status), ['update', 'update'])
+  planSeasonPacks(url, 'Podcast', eps, records, ['u0', 'u1']).forEach((p, i) => {
+    records[p.key] = makeRecord(url, p, {...buildSeasonAudioList(p, {cover: 'c'}, {uuid: 'u' + i}), removeAds: true}, 0)
+  })
+  assert.equal(records[Object.keys(records)[0]].adsRemoved, true)
+  assert.deepEqual(planSeasonPacks(url, 'Podcast', eps, records, ['u0', 'u1'], {}, true).map((p) => p.status), ['uptodate', 'uptodate'])
+})
+
 test('a story pack is updated when a new part comes out', () => {
   const url = 'f', eps = [1, 2, 3].map((n) => titled(n, 'Tina et le trésor ' + n + '/4 : chapitre'))
   const p1 = planSeasonPacks(url, 'Tina', eps, {}, [])

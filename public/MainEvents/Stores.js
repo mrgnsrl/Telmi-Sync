@@ -455,7 +455,8 @@ function mainEventStores(mainWindow) {
     episodes,
     Object.fromEntries(Object.entries(readSeasonPacks()).filter(([, r]) => r.storeUrl === storeUrl)),
     Array.isArray(localUuids) ? localUuids : null,
-    options.labels || {}
+    options.labels || {},
+    getTelmiSyncParams().podcastsRemoveAds === true
   )
 
   ipcMain.on(
@@ -627,7 +628,18 @@ function mainEventStores(mainWindow) {
     }
     autoRunning = true
     try {
-      for (const [storeUrl, follow] of Object.entries(autoFollows())) {
+      // "remove podcast ads" on: the podcasts not followed but with packs on the computer get their existing packs
+      // rebuilt without ads too (no new season created for them)
+      const follows = autoFollows(), params = getTelmiSyncParams(), adsOnly = new Set()
+      if (params.podcastsRemoveAds === true) {
+        Object.values(readSeasonPacks()).forEach((r) => {
+          if (r.adsRemoved !== true && typeof r.storeUrl === 'string' && follows[r.storeUrl] === undefined) {
+            follows[r.storeUrl] = {options: params.podcastsAutoOptions || {}, general: true}
+            adsOnly.add(r.storeUrl)
+          }
+        })
+      }
+      for (const [storeUrl, follow] of Object.entries(follows)) {
         if (onlyUrl !== null && storeUrl !== onlyUrl) {
           continue
         }
@@ -641,6 +653,7 @@ function mainEventStores(mainWindow) {
           const
             options = follow.options || {},
             queue = planToBuild(seasonPlan(storeUrl, parsed.store, parsed.data, null, options))
+              .filter((p) => !adsOnly.has(storeUrl) || p.status === 'update')
           if (queue.length) {
             log.info('Automatic download: ' + queue.length + ' pack(s) to build for ' + (parsed.store.title || storeUrl))
             enqueueSeason(storeUrl, parsed.store, queue, options, true)

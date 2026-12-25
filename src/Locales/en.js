@@ -601,7 +601,7 @@ const en = {
   'podcasts-audio-quality-compact': 'Compact: mono, faster and lighter',
   'podcasts-audio-quality-help': 'Only for episodes that need converting (the others are copied as they are). Compact: twice as fast and lighter files, no difference on the console speaker, but no stereo with headphones.',
   'podcasts-remove-ads': 'Remove podcast ads (experimental)',
-  'podcasts-remove-ads-help': 'Each episode is downloaded twice: the ads inserted by the host change from one download to the next, the episode does not. What differs is removed, without re-encoding. Ads read by the host, or identical in both downloads, stay. Doubles the amount downloaded.',
+  'podcasts-remove-ads-help': 'Each episode is downloaded twice: the ads inserted by the host change from one download to the next, the episode does not. What differs is removed, without re-encoding. Ads read by the host, or identical in both downloads, stay. Doubles the amount downloaded. Once ticked, the podcast packs already built are rebuilt without ads in the background, and updated on the consoles as a new version.',
   'stories-duplicates': 'Duplicate stories',
   'stories-duplicates-searching': 'Looking for duplicates…',
   'stories-duplicates-none': 'No duplicate story in the library.',

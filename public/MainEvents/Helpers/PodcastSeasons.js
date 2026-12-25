@@ -709,7 +709,8 @@ const
    * @param localUuids uuids of the packs present on the computer (a deleted pack is rebuilt)
    * @returns plan items with status 'new' | 'update' | 'uptodate'
    */
-  planSeasonPacks = (storeUrl, storeTitle, episodes, records = {}, localUuids = null, labels = {}) =>
+  // requireAdsRemoved: "remove podcast ads" is on, the packs built before it are rebuilt (status 'update')
+  planSeasonPacks = (storeUrl, storeTitle, episodes, records = {}, localUuids = null, labels = {}, requireAdsRemoved = false) =>
     groupBySeason(episodes, storeTitle).flatMap((group) => (
       group.season === 'rest' || (group.season === null && group.episodes.length > MAX_PACK_EPISODES)
         ? splitByPeriod(group.episodes)
@@ -721,7 +722,7 @@ const
         ids = episodes.map(episodeId),
         present = record !== null && (localUuids === null || localUuids.includes(record.uuid)),
         newIds = record === null ? ids : ids.filter((id) => !record.ids.includes(id)),
-        changed = record !== null && (newIds.length > 0 || ids.length !== record.ids.length),
+        changed = record !== null && (newIds.length > 0 || ids.length !== record.ids.length || (requireAdsRemoved && record.adsRemoved !== true)),
         partText = typeof part === 'string' && part.startsWith('span-') ? spanText(episodes, labels) : null
 
       return {
@@ -831,6 +832,8 @@ const
     age: audioList.age,
     category: audioList.category,
     ids: planItem.episodes.map(episodeId),
+    // built with "remove podcast ads" on: not rebuilt for that again
+    ...(audioList.removeAds === true ? {adsRemoved: true} : {}),
     builtAt: now
   })
 

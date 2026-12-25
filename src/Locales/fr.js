@@ -600,7 +600,7 @@ const fr = {
   'podcasts-audio-quality-compact': 'Compacte : mono, plus rapide et plus léger',
   'podcasts-audio-quality-help': 'Ne concerne que les épisodes qui doivent être convertis (les autres sont copiés tels quels). Compacte : conversion deux fois plus rapide et fichiers plus légers, sans différence sur le haut-parleur de la console, mais sans stéréo au casque.',
   'podcasts-remove-ads': 'Retirer les pubs des podcasts (expérimental)',
-  'podcasts-remove-ads-help': 'Chaque épisode est téléchargé deux fois : les pubs insérées par l\'hébergeur changent d\'un téléchargement à l\'autre, l\'épisode non. Ce qui diffère est retiré, sans réencodage. Les pubs lues par l\'animateur ou identiques aux deux téléchargements restent. Double la quantité téléchargée.',
+  'podcasts-remove-ads-help': 'Chaque épisode est téléchargé deux fois : les pubs insérées par l\'hébergeur changent d\'un téléchargement à l\'autre, l\'épisode non. Ce qui diffère est retiré, sans réencodage. Les pubs lues par l\'animateur ou identiques aux deux téléchargements restent. Double la quantité téléchargée. Une fois coché, les packs de podcasts déjà créés sont reconstruits sans pub en arrière-plan, et mis à jour sur les consoles comme une nouvelle version.',
   'stories-duplicates': 'Histoires en double',
   'stories-duplicates-searching': 'Recherche des doublons…',
   'stories-duplicates-none': 'Aucune histoire en double dans la bibliothèque.',
