@@ -51,7 +51,8 @@ const DEFAULT_PARAMETERS = {
   wifiMode: 3,
   wifiHoursStart: 0,
   wifiHoursEnd: 0,
-  nightLightMinutes: 30
+  nightLightMinutes: 30,
+  settingsCode: 6927
 }
 
 // Settings of a console reached over Wi-Fi: reads them, then reuses the SD card settings form.

@@ -25,7 +25,7 @@ const
     'quietHoursStartWeekend', 'quietHoursEndWeekend', 'quietHoursStartHoliday', 'quietHoursEndHoliday',
     'lockHoursStartWeekend', 'lockHoursEndWeekend', 'lockHoursStartHoliday', 'lockHoursEndHoliday',
     'dailyLimitMinutes', 'dailyLimitMinutesWeekend', 'dailyLimitMinutesHoliday',
-    'wifiMode', 'wifiHoursStart', 'wifiHoursEnd', 'nightLightMinutes'
+    'wifiMode', 'wifiHoursStart', 'wifiHoursEnd', 'nightLightMinutes', 'settingsCode'
   ],
   EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
   CREDENTIAL_PREFIX = 'k1:',

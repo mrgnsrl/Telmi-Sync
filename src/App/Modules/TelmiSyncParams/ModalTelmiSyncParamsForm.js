@@ -25,7 +25,8 @@ function ModalTelmiSyncParamsForm({onClose}) {
     autoDownloadRef = useRef(),
     backgroundRef = useRef(),
     jamendoRef = useRef(),
-    audioQualityRef = useRef()
+    audioQualityRef = useRef(),
+    removeAdsRef = useRef()
 
   useEffect(
     () => {
@@ -83,6 +84,12 @@ function ModalTelmiSyncParamsForm({onClose}) {
                          ]}
                          ref={audioQualityRef}/>
             <p>{getLocale('podcasts-audio-quality-help')}</p>
+            <InputSwitch label={getLocale('podcasts-remove-ads')}
+                         key="podcasts-remove-ads"
+                         id="podcasts-remove-ads"
+                         defaultValue={params.podcastsRemoveAds === true}
+                         ref={removeAdsRef}/>
+            <p>{getLocale('podcasts-remove-ads-help')}</p>
             <InputSwitch label={getLocale('downloads-in-background')}
                          key="downloads-in-background"
                          id="downloads-in-background"
@@ -110,7 +117,8 @@ function ModalTelmiSyncParamsForm({onClose}) {
                                        autoDownloadRef,
                                        backgroundRef,
                                        jamendoRef,
-                                       audioQualityRef
+                                       audioQualityRef,
+                                       removeAdsRef
                                      ],
                                      (values) => {
                                        const piper = values[1].split('/')
@@ -122,6 +130,7 @@ function ModalTelmiSyncParamsForm({onClose}) {
                                            downloadsInBackground: values[3] === true,
                                            jamendoClientId: String(values[4] || '').trim(),
                                            podcastsAudioQuality: values[5] === 'compact' ? 'compact' : 'standard',
+                                           podcastsRemoveAds: values[6] === true,
                                            // texts of the packs built in the background, in the parent's language
                                            podcastsAutoOptions: {question: getLocale('which-story'), labels: seasonPackLabels(getLocale)}
                                          },

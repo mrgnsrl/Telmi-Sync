@@ -420,7 +420,7 @@ function mainEventStores(mainWindow) {
       }
     )
   }
-  ipcMain.on('store-build', async (event, audioList) => runBuild(audioList, 1))
+  ipcMain.on('store-build', async (event, audioList) => runBuild({...audioList, removeAds: getTelmiSyncParams().podcastsRemoveAds === true}, 1))
   ipcMain.on('store-build-retry', () => {
     if (buildFailed !== null && buildTaskRunning === null) {
       const {error, ...audioList} = buildFailed
@@ -537,6 +537,8 @@ function mainEventStores(mainWindow) {
         ...options,
         // Telmi Sync settings: "standard" (stereo, quality of the original) or "compact" (mono, faster)
         monoAudio: getTelmiSyncParams().podcastsAudioQuality === 'compact',
+        // ads inserted by the podcast host removed (Telmi Sync settings, off by default)
+        removeAds: getTelmiSyncParams().podcastsRemoveAds === true,
         // age chosen in the form, otherwise recommended by podcasts.telmi.fr or written in the description
         age: options.age > 0 ? options.age : podcastAge(storeUrl, storeInfo),
         uuid: 'fffffd-' + Date.now().toString(16) + queue.length

@@ -39,6 +39,8 @@ const
   },
 
   // Same limits as public/MainEvents/Helpers/TelmiOSWifiConfig.js
+  // code asked on the console before its settings page: 4 digits, 6927 when never set, -1 = no code
+  settingsCodeText = (code) => !Number.isInteger(code) ? '6927' : (code < 0 ? '' : String(code).padStart(4, '0')),
   checkWifi = (ssid, psk, token) => {
     const s = String(ssid || '').trim(), p = String(psk || ''), t = String(token || '').trim()
     if (s === '') {
@@ -103,6 +105,7 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
     wifiStartRef = useRef(),
     wifiEndRef = useRef(),
     nightLightRef = useRef(),
+    settingsCodeRef = useRef(),
     timeField = (labelKey, id, value, ref) => <InputText label={getLocale(labelKey)}
                                                          key={id}
                                                          id={id}
@@ -306,6 +309,14 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
                          defaultValue={String(parameters.nightLightMinutes || 30)}
                          options={[15, 30, 45, 60, 90, 120].map((m) => ({value: String(m), text: getLocale('minutes-n', m)}))}
                          ref={nightLightRef}/>
+            <InputText label={getLocale('settings-code')}
+                       key="settings-code"
+                       id="settings-code"
+                       type="text"
+                       placeholder="6927"
+                       defaultValue={settingsCodeText(parameters.settingsCode)}
+                       ref={settingsCodeRef}/>
+            <p className={styles.sectionHelp}>{getLocale('settings-code-help')}</p>
             <InputCheckbox label={getLocale('debug-logs')}
                            key="debug-logs"
                            id="debug-logs"
@@ -420,10 +431,14 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
                                        nightLightRef,
                                        wifiModeRef,
                                        wifiStartRef,
-                                       wifiEndRef
+                                       wifiEndRef,
+                                       settingsCodeRef
                                      ],
                                      (values) => {
-                                       const wifiError = checkWifi(values[17], values[18], values[20])
+                                       const settingsCode = String(values[41] || '').trim()
+                                       const wifiError = settingsCode !== '' && !/^\d{4}$/.test(settingsCode)
+                                         ? 'settings-code-invalid'
+                                         : checkWifi(values[17], values[18], values[20])
                                        if (wifiError !== null) {
                                          return addModal((key) => {
                                            const modal = <ModalFormAlert key={key}
@@ -474,7 +489,8 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
                                          nightLightMinutes: parseInt(values[37], 10) || 30,
                                          wifiMode: Number.isInteger(parseInt(values[38], 10)) ? parseInt(values[38], 10) : 3,
                                          wifiHoursStart: timeToMinutes(values[39]),
-                                         wifiHoursEnd: timeToMinutes(values[40])
+                                         wifiHoursEnd: timeToMinutes(values[40]),
+                                         settingsCode: settingsCode === '' ? -1 : parseInt(settingsCode, 10)
                                        })
                                        onClose()
                                      }

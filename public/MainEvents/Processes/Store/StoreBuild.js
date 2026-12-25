@@ -15,6 +15,7 @@ import {createPathDirectories, rmDirectory} from '../../Helpers/Files.js'
 import {downloadFile} from '../../Helpers/Request.js'
 import {stripHtmlTags} from '../../Helpers/Strings.js'
 import {audioListToFlatArray, filterAudioList, audioListToNodes} from './Helpers/AudioListNodes.js'
+import {removeAds} from './Helpers/AdRemoval.js'
 import {logger} from '../../Helpers/Logs.js'
 import {formatError} from '../../Helpers/ErrorMessages.js'
 
@@ -200,9 +201,9 @@ const
       next()
     })
   },
-  stats = {reused: 0, converted: 0, startedAt: Date.now(), downloadsDoneAt: 0},
+  stats = {reused: 0, converted: 0, startedAt: Date.now(), downloadsDoneAt: 0, adsEpisodes: 0, adsSeconds: 0},
   // set by main for the pack being built
-  build = {reuse: new Map(), convertOptions: {}},
+  build = {reuse: new Map(), convertOptions: {}, removeAds: false},
 
   // url -> file of a previous version of the pack (any folder of this uuid: the title may have changed)
   previousEpisodes = (uuid) => {
@@ -271,6 +272,18 @@ const
       }
       // converted as soon as downloaded, and the original removed: the disk only holds the files being converted
       download(() => downloadFile(url, dst, () => {}))
+        // ads inserted by the host: a second download, the frames found in both are the episode (AdRemoval.js)
+        .then(() => !build.removeAds ? null : download(() => removeAds(dst, (second) => downloadFile(url, second, () => {})))
+          .then((removed) => {
+            if (removed.length) {
+              const seconds = removed.reduce((s, x) => s + x, 0)
+              stats.adsEpisodes++
+              stats.adsSeconds += seconds
+              log.info('ads removed (' + removed.join(' s, ') + ' s): ' + (byUrl.get(url).title || url))
+            }
+          })
+          // a failed comparison never costs the episode: kept as downloaded
+          .catch((e) => log.warn('ads not removed: ' + (byUrl.get(url).title || url) + ' — ' + formatError(e))))
         .then(() => convert(() => convertAudioToMp3(dst, dst + '.mp3', false, false, convertOptions)))
         .then(() => {
           dstAudios[url] = dst + '.mp3'
@@ -328,6 +341,7 @@ function main(jsonPath) {
     build.reuse = previousEpisodes(metadata.uuid)
     // "compact" podcasts: one channel and the quick encoder setting; otherwise the usual stereo quality
     build.convertOptions = audioList.monoAudio === true ? {mono: true, fast: true} : {}
+    build.removeAds = audioList.removeAds === true
     if (build.reuse.size) {
       log.info(build.reuse.size + ' episode(s) of the previous version reused: ' + metadata.title)
     }
@@ -503,7 +517,7 @@ function main(jsonPath) {
                               rmDirectory(tmpFolder)
                               log.info('pack built in ' + Math.round((Date.now() - stats.startedAt) / 1000) + ' s (episodes ' +
                                 Math.round(((stats.downloadsDoneAt || Date.now()) - stats.startedAt) / 1000) + ' s: ' +
-                                stats.converted + ' downloaded, ' + stats.reused + ' reused; ' + CONVERSIONS_IN_PARALLEL + ' conversions at a time): ' + metadata.title)
+                                stats.converted + ' downloaded, ' + stats.reused + ' reused; ' + CONVERSIONS_IN_PARALLEL + ' conversions at a time' + (stats.adsEpisodes ? '; ads removed from ' + stats.adsEpisodes + ' episode(s), ' + Math.round(stats.adsSeconds) + ' s' : '') + '): ' + metadata.title)
                               process.stdout.write('success')
                             })
                             .catch((e) => fail(e, 'pack not written'))
