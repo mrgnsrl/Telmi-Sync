@@ -9,6 +9,7 @@ import StoriesTableHeaderIconWifi from './StoriesTableHeaderIconWifi.js'
 import StoriesTableHeaderIconDuplicates from './StoriesTableHeaderIconDuplicates.js'
 import ModalStoriesOptimizeAudio from './ModalStoriesOptimizeAudio.js'
 import ModalPlayerLauncher from '../../Studio/Player/ModalPlayerLauncher.js'
+import {packKeys} from './ModalWifiConsoles.js'
 
 const {ipcRenderer} = window.require('electron')
 
@@ -20,10 +21,15 @@ function StoriesLocalContent({setSelectedStories, selectedStories}) {
 
     stories = useMemo(
       () => {
-        const tStories = telmiOSStories.reduce((acc, s) => ({...acc, [s.uuid]: s.version}), {})
+        const
+          tStories = telmiOSStories.reduce((acc, s) => ({...acc, [s.uuid]: s.version}), {}),
+          // on the console under another id (same title, or same podcast season): not offered again either
+          tKeys = new Set(telmiOSStories.flatMap(packKeys))
         return localStories.map((s) => ({
           ...s,
-          cellDisabled: tStories[s.uuid] !== undefined && tStories[s.uuid] >= s.version
+          cellDisabled: tStories[s.uuid] !== undefined
+            ? tStories[s.uuid] >= s.version
+            : packKeys(s).some((k) => tKeys.has(k))
         }))
       },
       [localStories, telmiOSStories]

@@ -296,6 +296,7 @@ const en = {
   'wifi-up-to-date': '{0} up to date',
   'wifi-outdated': '{0} outdated',
   'wifi-missing': '{0} missing',
+  'wifi-elsewhere': '{0} already there as another version',
   'wifi-update-n': 'Update ({0})',
   'wifi-send-selection': 'Send selection ({0})',
   'wifi-found': 'Consoles found on the network',

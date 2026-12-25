@@ -7,7 +7,8 @@ import runProcess from './Processes/RunProcess.js'
 import * as path from 'path'
 import {rmDirectory, rmFile} from './Helpers/Files.js'
 import {parseStoreResponse} from './Helpers/StoreData.js'
-import {buildSeasonAudioList, episodeId, makeRecord, planSeasonPacks, planToBuild} from './Helpers/PodcastSeasons.js'
+import {buildSeasonAudioList, episodeId, makeRecord, planSeasonPacks, planToBuild, seasonShortLabel} from './Helpers/PodcastSeasons.js'
+import {findExistingPack} from './Helpers/ExistingPack.js'
 import {getTelmiSyncParams} from './Helpers/TelmiSyncParams.js'
 import {isPodcastStore} from './Helpers/PodcastSources.js'
 import {logger} from './Helpers/Logs.js'
@@ -534,6 +535,12 @@ function mainEventStores(mainWindow) {
     const
       planItem = queue.shift(),
       attempt = planItem.attempt || 1,
+      // a new pack that is already in the library under another id: that pack is updated instead of a second one
+      existing = planItem.record ? null : findExistingPack(getStoriesPath(), {
+        downloads: planItem.episodes.map((e) => e.download),
+        series: options.storeTitle || storeInfo.title || '',
+        seasonLabel: seasonShortLabel(planItem)
+      }, new Set(Object.values(readSeasonPacks()).filter((r) => r.storeUrl === storeUrl).map((r) => r.uuid))),
       audioList = buildSeasonAudioList(planItem, storeInfo, {
         ...options,
         // Telmi Sync settings: "standard" (stereo, quality of the original) or "compact" (mono, faster)
@@ -542,7 +549,8 @@ function mainEventStores(mainWindow) {
         removeAds: getTelmiSyncParams().podcastsRemoveAds === true,
         // age chosen in the form, otherwise recommended by podcasts.telmi.fr or written in the description
         age: options.age > 0 ? options.age : podcastAge(storeUrl, storeInfo),
-        uuid: 'fffffd-' + Date.now().toString(16) + queue.length
+        uuid: existing ? existing.uuid : 'fffffd-' + Date.now().toString(16) + queue.length,
+        ...(existing ? {version: existing.version + 1} : {})
       }),
       pathJson = path.join(getTmpPath(), 'season-pack-builder-' + Date.now() + '.json')
     let failure = null, built = false

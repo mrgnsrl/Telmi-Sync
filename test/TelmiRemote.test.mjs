@@ -80,6 +80,21 @@ test('candidateHosts and compareStories', () => {
   assert.deepEqual([r.outdated, r.upToDate, r.missing].map((l) => l.map((s) => s.uuid)), [['a'], ['b'], ['c']])
 })
 
+test('compareStories: a pack already on the console under another id is not offered again', () => {
+  const local = [
+    {uuid: 'n1', version: 3, title: 'Les Odyssées - Saison 1', series: 'Les Odyssées', seasonLabel: 'S01'},
+    {uuid: 'n2', version: 1, title: 'Les Odyssées 2024', series: 'Les Odyssées', seasonLabel: 'S02'},
+    {uuid: 'n3', version: 1, title: 'Les Odyssées - Saison 3', series: 'Les Odyssées', seasonLabel: 'S03'}
+  ]
+  const remote = [
+    {uuid: 'o1', version: 1, title: 'LES ODYSSEES – saison 1'},
+    {uuid: 'o2', version: 1, title: 'Les Odyssées (saison 2)', series: 'Les Odyssées', seasonLabel: 'S02'}
+  ]
+  const r = compareStories(local, remote)
+  assert.deepEqual(r.elsewhere.map((s) => s.uuid), ['n1', 'n2'])
+  assert.deepEqual(r.missing.map((s) => s.uuid), ['n3'])
+})
+
 test('setParameters sends only the keys the console accepts', async () => {
   const {setParameters: set} = await import('../public/MainEvents/Helpers/TelmiRemote.js')
   let received = null

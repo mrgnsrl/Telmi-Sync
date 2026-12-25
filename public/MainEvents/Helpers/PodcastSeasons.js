@@ -786,7 +786,8 @@ const
       image: (planItem.episodes[0] && planItem.episodes[0].image) || storeInfo.cover,
       cover: storeInfo.cover,
       uuid: record ? record.uuid : options.uuid,
-      version: record ? (record.version || 0) + 1 : 1,
+      // options.version: a pack of the library taken over (Helpers/ExistingPack.js) gets a higher version
+      version: record ? (record.version || 0) + 1 : (Number.isFinite(options.version) ? options.version : 1),
       update: record !== null,
       seasonLabel: seasonShortLabel(planItem),
       packFormat: CURRENT_PACK_FORMAT

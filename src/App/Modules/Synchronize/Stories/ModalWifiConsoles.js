@@ -25,18 +25,27 @@ const {ipcRenderer} = window.require('electron')
 
 const toGigabytes = (bytes) => (bytes / 1073741824).toFixed(1)
 
-// Same rule as compareStories in public/MainEvents/Helpers/TelmiRemote.js.
+// Same rule as compareStories in public/MainEvents/Helpers/TelmiRemote.js (a pack on the console under another id,
+// recognised by its title or its podcast season, is "elsewhere": not offered again).
+const normalizePackTitle = (title) => String(title || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+export const packKeys = (s) => [
+  s.uuid ? 'id:' + s.uuid : null,
+  normalizePackTitle(s.title) !== '' ? 'title:' + normalizePackTitle(s.title) : null,
+  s.series && s.seasonLabel ? 'season:' + normalizePackTitle(s.series) + '|' + normalizePackTitle(s.seasonLabel) : null
+].filter((k) => k !== null)
 const compare = (local, remote) => {
   const
     versions = new Map((remote || []).filter((s) => s.uuid).map((s) => [s.uuid, s.version || 0])),
-    result = {upToDate: [], outdated: [], missing: []}
+    remoteKeys = new Set((remote || []).flatMap(packKeys)),
+    result = {upToDate: [], outdated: [], missing: [], elsewhere: []}
   local.forEach((s) => {
-    if (!versions.has(s.uuid)) {
-      result.missing.push(s)
-    } else if (versions.get(s.uuid) < (s.version || 0)) {
-      result.outdated.push(s)
+    if (versions.has(s.uuid)) {
+      result[versions.get(s.uuid) < (s.version || 0) ? 'outdated' : 'upToDate'].push(s)
+    } else if (packKeys(s).some((k) => remoteKeys.has(k))) {
+      result.elsewhere.push(s)
     } else {
-      result.upToDate.push(s)
+      result.missing.push(s)
     }
   })
   return result
@@ -264,6 +273,12 @@ function ModalWifiConsoles({selectedStories = [], setSelectedStories = noop, onC
                   <span className={cmp.outdated.length ? styles.warn : ''}>{getLocale('wifi-outdated', cmp.outdated.length)}</span>
                   {' · '}
                   <span>{getLocale('wifi-missing', cmp.missing.length)}</span>
+                  {
+                    cmp.elsewhere.length > 0 && <>
+                      {' · '}
+                      <span title={cmp.elsewhere.map((st) => st.title).join('\n')}>{getLocale('wifi-elsewhere', cmp.elsewhere.length)}</span>
+                    </>
+                  }
                   {' · '}
                   <span>{getLocale('wifi-music-missing', cmp.music.length)}</span>
                 </p>

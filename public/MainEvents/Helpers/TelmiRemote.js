@@ -440,17 +440,28 @@ const
   },
 
   // Local packs vs console (GET /api/stories), matched on uuid; outdated = lower version on the console.
+  // The same pack can be on the console under another id: built again since (a podcast followed after its packs
+  // were made by hand, a pack rebuilt from scratch), or copied by another way. Recognised by its title, or by its
+  // podcast and season label; such a pack is not offered again ("elsewhere"), its version cannot be compared.
+  normalizePackTitle = (title) => String(title || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(),
+  packKeys = (s) => [
+    s.uuid ? 'id:' + s.uuid : null,
+    normalizePackTitle(s.title) !== '' ? 'title:' + normalizePackTitle(s.title) : null,
+    s.series && s.seasonLabel ? 'season:' + normalizePackTitle(s.series) + '|' + normalizePackTitle(s.seasonLabel) : null
+  ].filter((k) => k !== null),
   compareStories = (localStories, remoteStories) => {
     const
       versions = new Map((remoteStories || []).filter((s) => s.uuid).map((s) => [s.uuid, s.version || 0])),
-      result = {upToDate: [], outdated: [], missing: []}
+      remoteKeys = new Set((remoteStories || []).flatMap(packKeys)),
+      result = {upToDate: [], outdated: [], missing: [], elsewhere: []}
     localStories.forEach((s) => {
-      if (!versions.has(s.uuid)) {
-        result.missing.push(s)
-      } else if (versions.get(s.uuid) < (s.version || 0)) {
-        result.outdated.push(s)
+      if (versions.has(s.uuid)) {
+        result[versions.get(s.uuid) < (s.version || 0) ? 'outdated' : 'upToDate'].push(s)
+      } else if (packKeys(s).some((k) => remoteKeys.has(k))) {
+        result.elsewhere.push(s)
       } else {
-        result.upToDate.push(s)
+        result.missing.push(s)
       }
     })
     return result
@@ -458,6 +469,7 @@ const
 
 export {
   DEFAULT_PORT,
+  packKeys,
   makeCredential,
   parseCredential,
   uploadVoice,
