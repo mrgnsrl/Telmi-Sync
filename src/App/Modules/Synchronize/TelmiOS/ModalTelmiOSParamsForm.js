@@ -242,7 +242,9 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
                          options={[
                            {value: '0', text: getLocale('speaker-profile-off')},
                            {value: '1', text: getLocale('speaker-profile-soft')},
-                           {value: '2', text: getLocale('speaker-profile-strong')}
+                           {value: '2', text: getLocale('speaker-profile-strong')},
+                           {value: '3', text: getLocale('speaker-profile-big')},
+                           {value: '4', text: getLocale('speaker-profile-big-bass')}
                          ]}
                          ref={speakerRef}/>
             <h3 className={styles.sectionTitle}>{getLocale('parents-lock')}</h3>

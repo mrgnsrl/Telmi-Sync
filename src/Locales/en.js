@@ -343,6 +343,8 @@ const en = {
   'speaker-profile-off': 'Original (no processing)',
   'speaker-profile-soft': 'Softened (recommended)',
   'speaker-profile-strong': 'Strongly softened (small speaker that distorts)',
+  'speaker-profile-big': 'Big speaker (case with a 40 mm speaker)',
+  'speaker-profile-big-bass': 'Big speaker, more bass',
   'parents-lock': 'Parental control',
   'remote-lock': 'Console locked (unusable by the child)',
   'lock-hours-start': 'Automatic lock: start',

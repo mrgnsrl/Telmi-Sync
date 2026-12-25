@@ -343,6 +343,8 @@ const fr = {
   'speaker-profile-off': 'Original (aucun traitement)',
   'speaker-profile-soft': 'Adouci (recommandé)',
   'speaker-profile-strong': 'Très adouci (petit haut-parleur qui sature)',
+  'speaker-profile-big': 'Grand haut-parleur (coque avec HP de 40 mm)',
+  'speaker-profile-big-bass': 'Grand haut-parleur, basses renforcées',
   'parents-lock': 'Contrôle parental',
   'remote-lock': 'Console verrouillée (inutilisable par l\'enfant)',
   'lock-hours-start': 'Verrouillage automatique : début',
