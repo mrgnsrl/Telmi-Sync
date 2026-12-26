@@ -105,6 +105,12 @@ const
 
     if (job.steps.includes('images') && job.audioList) {
       changed.push(...await repairImages(job.packPath, job.audioList))
+      // titles drawn on the pictures or not: the console shows them itself only when they are not
+      if (job.audioList.titleImages) {
+        metadata.episodeTitlesOnImages = true
+      } else {
+        delete metadata.episodeTitlesOnImages
+      }
     }
     if (job.steps.includes('metadata') && job.metadata) {
       if (job.metadata.age > 0) {

@@ -319,6 +319,8 @@ function main(jsonPath) {
         ...(typeof audioList.series === 'string' && audioList.series !== '' ? {series: audioList.series} : {}),
         // label of the pack inside its podcast folder on the console ("S01", "2026 E")
         ...(typeof audioList.seasonLabel === 'string' && audioList.seasonLabel !== '' ? {seasonLabel: audioList.seasonLabel} : {}),
+        // titles drawn on the pictures: the console does not show them a second time (it shows notes.json otherwise)
+        ...(audioList.titleImages ? {episodeTitlesOnImages: true} : {}),
         // how it was built (Helpers/PackFormat.js): the packs of older formats are brought up to date by themselves
         ...(typeof audioList.packFormat === 'number' ? {packFormat: audioList.packFormat} : {})
       },
