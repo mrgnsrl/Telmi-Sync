@@ -326,6 +326,9 @@ function main(jsonPath) {
       },
       // pack name read aloud on the console (audioList.ttsTitle when it differs from the title shown)
       titleTts = audioList.ttsTitle || metadata.title,
+      // short names read in the podcast folder on the console: the season (season.mp3), the folder (series.mp3)
+      extraTts = [['season.mp3', audioList.ttsSeason], ['series.mp3', audioList.ttsSeries]]
+        .filter(([, text]) => typeof text === 'string' && text.trim() !== ''),
       finalPath = getStoriesPath(generateDirNameStory(metadata.title, metadata.uuid, metadata.age, metadata.category)),
       // An update is built aside then swapped in, so a failed build keeps the previous pack.
       // built aside then moved into the stories folder when complete: a half-built pack never shows up there
@@ -453,7 +456,7 @@ function main(jsonPath) {
                   index,
                   countFiles,
                   (index, imageFailures) => fixFailedImages(imageFailures, srcImagesMain).then(() => convertTextToSpeech(
-                    [titleTts, ...ttsTexts],
+                    [...new Set([titleTts, ...extraTts.map(([, text]) => text), ...ttsTexts])],
                     index,
                     countFiles,
                     (index, txtToWave) => {
@@ -463,7 +466,10 @@ function main(jsonPath) {
                             srcTts: [...acc.srcTts, ...audioListNodes.txtToAudio[text].map(() => txtToWave[text])],
                             dstTts: [...acc.dstTts, ...audioListNodes.txtToAudio[text].map((v) => path.join(dstPathAudio, v))]
                           }),
-                          {srcTts: [txtToWave[titleTts]], dstTts: [path.join(dstPath, 'title.mp3')]}
+                          {
+                            srcTts: [txtToWave[titleTts], ...extraTts.map(([, text]) => txtToWave[text])],
+                            dstTts: [path.join(dstPath, 'title.mp3'), ...extraTts.map(([file]) => path.join(dstPath, file))]
+                          }
                         ),
                         storiesAudio = Object.keys(audioListNodes.audioToPath).reduce(
                           (acc, storyUrl) => ({

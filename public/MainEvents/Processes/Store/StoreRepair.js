@@ -10,9 +10,13 @@ import {downloadFile} from '../../Helpers/Request.js'
 import {logger} from '../../Helpers/Logs.js'
 import {formatError} from '../../Helpers/ErrorMessages.js'
 import {CURRENT_PACK_FORMAT} from '../../Helpers/PackFormat.js'
+import {piperTTS} from '../BinFiles/PiperTTSCommand.js'
+import {convertAudios} from '../Import/Helpers/AudioFile.js'
+import {getTelmiSyncParams} from '../Helpers/TelmiSyncParams.js'
 
 // Brings a pack built by an older version of Telmi Sync up to date (Helpers/PackFormat.js) without building it again:
-// only the steps asked are redone ('images': pictures; 'metadata': age, season label, podcast), no episode is
+// only the steps asked are redone ('images': pictures; 'metadata': age, season label, podcast; 'titles': episode
+// titles shown and read aloud, short names of the season and the podcast), no episode is
 // downloaded. The version is bumped and the files that really changed are listed in patch.json: a console that has
 // the previous version only receives those files (Helpers/TelmiRemote.js, Stories/StoryTransfer.js).
 //
@@ -96,6 +100,78 @@ const
     return changed
   },
 
+  readJson = (file, fallback) => {
+    try {
+      return JSON.parse(fs.readFileSync(file).toString('utf8'))
+    } catch (e) {
+      return fallback
+    }
+  },
+
+  // texts read aloud by Piper into wav files: {text: wavPath}
+  speak = async (texts) => {
+    const params = getTelmiSyncParams(), jsonPath = path.join(tmpFolder, 'tts.json')
+    const wav = Object.fromEntries(texts.map((t, k) => [t, path.join(tmpFolder, 'tts-' + k + '.wav')]))
+    fs.writeFileSync(jsonPath, texts.map((t) => JSON.stringify({text: t, output_file: wav[t]})).join('\n'))
+    await piperTTS(jsonPath, params.piper.voice, params.piper.speaker)
+    return wav
+  },
+
+  toMp3 = (src, dst) => new Promise((resolve) => convertAudios([...src], [...dst], 0, src.length, resolve, false, false)),
+
+  // Episode titles without the podcast name nor the season (shown on the console from notes.json, read aloud from
+  // s<key>.mp3), and the short names read in the podcast folder (season.mp3, series.mp3). An episode is only
+  // touched when audios/sources.json says its file is the same episode (a pack built without a failed episode has
+  // its episodes shifted).
+  repairTitles = async (packPath, audioList) => {
+    const
+      sources = readJson(path.join(packPath, 'audios', 'sources.json'), {}),
+      notesPath = path.join(packPath, 'notes.json'),
+      notes = readJson(notesPath, null),
+      jobs = [], changed = []
+    audioList.audio.forEach((audio, k) => {
+      const key = '0.' + k
+      if (Array.isArray(audio.audio) || sources['ss' + key + '.mp3'] !== audio.download || !audio.title) {
+        return
+      }
+      if (fs.existsSync(path.join(packPath, 'audios', 's' + key + '.mp3'))) {
+        jobs.push({text: audio.ttsTitle || audio.title, rel: path.join('audios', 's' + key + '.mp3')})
+      }
+      if (notes !== null && notes['s' + key] && notes['s' + key].title === 's' + key) {
+        notes['s' + key].notes = audio.title
+        if (notes['ss' + key]) {
+          notes['ss' + key].title = audio.title
+        }
+      }
+    })
+    ;[['season.mp3', audioList.ttsSeason], ['series.mp3', audioList.ttsSeries]].forEach(([rel, text]) => {
+      if (typeof text === 'string' && text.trim() !== '') {
+        jobs.push({text, rel})
+      }
+    })
+    if (jobs.length) {
+      process.stdout.write('*tts-converting*0*1*')
+      const wav = await speak([...new Set(jobs.map((j) => j.text))])
+      fs.mkdirSync(path.join(tmpFolder, 'out', 'audios'), {recursive: true})
+      await toMp3(jobs.map((j) => wav[j.text]), jobs.map((j) => path.join(tmpFolder, 'out', j.rel)))
+      jobs.forEach((j) => {
+        const out = path.join(tmpFolder, 'out', j.rel), dst = path.join(packPath, j.rel)
+        if (fs.existsSync(out) && !sameFile(out, dst)) {
+          fs.copyFileSync(out, dst)
+          changed.push(j.rel.split(path.sep).join('/'))
+        }
+      })
+    }
+    if (notes !== null) {
+      const text = JSON.stringify(notes)
+      if (text !== fs.readFileSync(notesPath).toString('utf8')) {
+        fs.writeFileSync(notesPath, text)
+        changed.push('notes.json')
+      }
+    }
+    return changed
+  },
+
   main = async (jsonPath) => {
     const job = JSON.parse(fs.readFileSync(jsonPath).toString('utf8'))
     const metadataPath = path.join(job.packPath, 'metadata.json')
@@ -103,7 +179,11 @@ const
     const oldVersion = metadata.version || 0
     const changed = []
 
-    if (job.steps.includes('images') && job.audioList) {
+    if (job.steps.includes('titles') && job.audioList) {
+      changed.push(...await repairTitles(job.packPath, job.audioList))
+    }
+    // titles drawn on the pictures: drawn again without the podcast name
+    if ((job.steps.includes('images') || (job.steps.includes('titles') && job.audioList && job.audioList.titleImages)) && job.audioList) {
       changed.push(...await repairImages(job.packPath, job.audioList))
       // titles drawn on the pictures or not: the console shows them itself only when they are not
       if (job.audioList.titleImages) {

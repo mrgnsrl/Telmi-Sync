@@ -692,6 +692,90 @@ const
       .join(', ')
   },
 
+  // ---- podcast name and season left out of an episode title: the pack (or its folder) already says them
+
+  // letters without accents nor case, and an index from each of them to the original title
+  foldedChars = (text) => {
+    const chars = [], index = []
+    Array.from(String(text || '')).forEach((c, i, all) => {
+      const f = c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’‘`´]/g, "'")
+      Array.from(f).forEach((x) => {
+        chars.push(x)
+        index.push(all.slice(0, i).join('').length)
+      })
+    })
+    return {folded: chars.join(''), index}
+  },
+
+  // names a podcast goes by in its episode titles: "Les Odyssées - France Inter" → also "Les Odyssées"
+  podcastNames = (storeTitle) => {
+    const
+      full = String(storeTitle || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s{2,}/g, ' ').trim(),
+      head = full.split(/\s+[-–—|:]\s+|\s*:\s+/)[0].trim()
+    return [...new Set([full, head])]
+      .filter((n) => foldedChars(n).folded.replace(/[^a-z0-9]/g, '').length >= 3)
+      .sort((a, b) => b.length - a.length)
+  },
+
+  // cuts every whole-word occurrence of a name, with the separators around it
+  cutName = (title, name) => {
+    let t = title
+    const target = foldedChars(name).folded
+    for (let guard = 0; guard < 5; guard++) {
+      const {folded, index} = foldedChars(t), at = folded.indexOf(target)
+      if (at === -1) {
+        break
+      }
+      const before = folded[at - 1], after = folded[at + target.length]
+      if ((before !== undefined && /[a-z0-9]/.test(before)) || (after !== undefined && /[a-z0-9]/.test(after))) {
+        break // inside another word ("Les Odyssées" in "Les Odysséesques"): kept
+      }
+      const start = index[at], end = at + target.length < index.length ? index[at + target.length] : t.length
+      t = t.slice(0, start) + CUT + t.slice(end)
+    }
+    return t
+  },
+
+  CUT = '\u0001', // place of a cut, turned into a separator once the brackets around it are gone
+
+  SEASON_MENTIONS = [
+    /\bs(?:aison)?\s*0*\d{1,2}\s*[-–—.:,]?\s*(?:e|ep|épisode|episode)\s*0*\d{1,3}\b/ig, // "S02E03", "S09 - EP01"
+    /\(\s*saison\s*\d{1,2}\s*\)/ig,
+    /\bsaison\s*\d{1,2}\b/ig,
+    /\bs\d{1,2}\b/ig
+  ],
+
+  // Title of an episode shown and read aloud inside its pack: without the podcast name, nor the season when the
+  // pack is a season ("Les Odyssées - S2E3 - Cléopâtre" → "Cléopâtre").
+  // The whole title when nothing would be left.
+  shortEpisodeTitle = (title, storeTitle, season = null, labels = {}) => {
+    const original = String(title || '').trim()
+    let t = original
+    podcastNames(storeTitle).forEach((name) => {
+      t = cutName(t, name)
+    })
+    if (typeof season === 'number') {
+      // the number of the episode is on its picture ("3/12") and in the order of the pack
+      SEASON_MENTIONS.forEach((r) => {
+        t = t.replace(r, CUT)
+      })
+    }
+    t = t
+      .replace(/[([][\s\u0001|:\-–—,]*[)\]]/g, CUT) // "(Les Odyssées)", "[S09 - EP01]" → nothing
+      .replace(/\u0001\s*[!?.…]+/g, CUT) // "Quelle histoire ! - Napoléon": the name's own punctuation
+      .replace(/\u0001/g, ' | ')
+      .replace(/\(\s*\)|\[\s*\]/g, ' ')
+      .replace(/(\s*[|:\-–—,/]\s*){2,}/g, ' | ')
+      .replace(/^\s*[|:\-–—,/.]+\s*|\s*[|:\-–—,/]+\s*$/g, '')
+      .replace(/\s*\|\s*/g, ', ')
+      .replace(/\s{2,}/g, ' ')
+      .trim()
+    if (!/[\p{L}\p{N}]/u.test(t)) {
+      return original
+    }
+    return t.charAt(0).toUpperCase() + t.slice(1)
+  },
+
   spokenPackTitle = (storeTitle, group, labels = {}, part = null, partText = null) => {
     const
       name = String(storeTitle || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s{2,}/g, ' ').trim() || storeTitle,
@@ -751,7 +835,16 @@ const
     const
       record = planItem.record,
       labels = options.labels || {},
-      isStory = planItem.kind === 'story'
+      isStory = planItem.kind === 'story',
+      podcastName = options.storeTitle || storeInfo.title || '',
+      // read aloud inside the podcast folder on the console (season.mp3): "Saison 2", "2025, été" ('' : title.mp3)
+      ttsSeason = spokenPackTitle(
+        '',
+        {season: planItem.season, label: planItem.label || null},
+        labels,
+        planItem.part === undefined ? null : planItem.part,
+        planItem.partText || null
+      )
     return {
       id: planItem.key,
       title: planItem.title,
@@ -763,9 +856,10 @@ const
         planItem.part === undefined ? null : planItem.part,
         planItem.partText || null
       ),
+      // inside a pack, an episode is named without the podcast nor the season (said by the pack or its folder)
       audio: planItem.episodes.map((e) => ({
-        title: e.title || '',
-        ttsTitle: isStory ? spokenStoryEpisode(e, labels) : spokenEpisodeTitle(e.title),
+        title: shortEpisodeTitle(e.title || '', podcastName, planItem.season, labels),
+        ttsTitle: isStory ? spokenStoryEpisode(e, labels) : spokenEpisodeTitle(shortEpisodeTitle(e.title, podcastName, planItem.season, labels)),
         image: e.image || storeInfo.cover,
         download: e.download,
         description: e.description || ''
@@ -774,7 +868,10 @@ const
       age: record && record.age > 0 ? record.age : (options.age || 0),
       description: planItem.episodes.map((e) => '- ' + (e.title || '')).join('\n'),
       // one folder per podcast on the console, chapters / episodes played one after the other
-      series: options.storeTitle || storeInfo.title || '',
+      series: podcastName,
+      ttsSeason,
+      // the podcast folder on the console reads its name (series.mp3)
+      ttsSeries: spokenPackTitle(podcastName, null, labels),
       autoNext: isStory || typeof planItem.season === 'number',
       // podcasts mix very loud and very quiet episodes: same loudness on the console (audios/gains.json)
       equalizeLoudness: options.equalizeLoudness !== false,
@@ -857,6 +954,8 @@ export {
   spokenEpisodeTitle,
   spokenStoryEpisode,
   spokenPackTitle,
+  shortEpisodeTitle,
+  podcastNames,
   planSeasonPacks,
   planToBuild,
   buildSeasonAudioList,

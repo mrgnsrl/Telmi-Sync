@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   groupBySeason, planSeasonPacks, planToBuild, buildSeasonAudioList, makeRecord, episodeId, storyOf, seriesOf,
-  cleanEpisodes, splitByDate, partLabel, spokenEpisodeTitle, spokenPackTitle
+  cleanEpisodes, splitByDate, partLabel, spokenEpisodeTitle, spokenPackTitle, shortEpisodeTitle
 } from '../public/MainEvents/Helpers/PodcastSeasons.js'
 
 const ep = (n, season, extra = {}) => ({
@@ -199,7 +199,8 @@ test('spoken titles drop markers, story packs say the episode number', () => {
   assert.equal(spokenPackTitle('Pod', 'rest', {}, '2024-s2'), 'Pod, 2024, printemps')
   const al = buildSeasonAudioList({key: 'k', title: 'La Grimm Académie (Histoires pour enfants) - Saison 9', season: 9, part: null, episodes: [{title: 'X [S09 - EP01]', download: 'd'}], record: null}, {title: 'La Grimm Académie (Histoires pour enfants)', cover: 'c'}, {uuid: 'u'})
   assert.equal(al.ttsTitle, 'La Grimm Académie, Saison 9')
-  assert.equal(al.audio[0].title, 'X [S09 - EP01]')
+  // shown inside the season pack without the season mention
+  assert.equal(al.audio[0].title, 'X')
   assert.equal(al.audio[0].ttsTitle, 'X')
   const story = planSeasonPacks('f', 'Octave et Mélo', [1, 2, 3].map((n) => titled(n, 'Les bêtises ' + n + '/3 : Bêtise ' + n)), {}, [])[0]
   const sal = buildSeasonAudioList(story, {title: 'Octave et Mélo', cover: 'c'}, {uuid: 'u'})
@@ -270,4 +271,17 @@ test('short label of a pack in its podcast folder', async () => {
   assert.equal(seasonShortLabel({season: null, part: '2024-03'}), '2024·03')
   assert.equal(seasonShortLabel({season: 'extra', kind: 'extra', part: null}), 'Bonus')
   assert.equal(seasonShortLabel({season: 'story:x', kind: 'story', part: null}), '')
+})
+
+test('episode titles leave out the podcast name and the season', () => {
+
+  assert.equal(shortEpisodeTitle('Les Odyssées - S2E3 - Cléopâtre', 'Les Odyssées - France Inter', 2), 'Cléopâtre')
+  assert.equal(shortEpisodeTitle('Grimm Académie : La Belle au bois dormant', 'Grimm Académie', 1), 'La Belle au bois dormant')
+  assert.equal(shortEpisodeTitle('Bonjour (Les Odyssées)', 'Les Odyssées', null), 'Bonjour')
+  assert.equal(shortEpisodeTitle('Quelle histoire ! - Napoléon', 'Quelle histoire', null), 'Napoléon')
+  // nothing left, or the name inside another word: kept as it is
+  assert.equal(shortEpisodeTitle('Les Odyssées', 'Les Odyssées', null), 'Les Odyssées')
+  assert.equal(shortEpisodeTitle('Les Odysséesques', 'Les Odyssées', null), 'Les Odysséesques')
+  // the season is only left out of a season pack
+  assert.equal(shortEpisodeTitle('Saison 2 - Le loup', 'Contes', null), 'Saison 2 - Le loup')
 })

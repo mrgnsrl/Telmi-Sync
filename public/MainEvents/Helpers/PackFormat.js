@@ -8,10 +8,12 @@
 // Steps:
 //  - 'metadata': metadata.json (age, season label, podcast)
 //  - 'images'  : pictures of the episodes, title.png and cover.png
+//  - 'titles'  : episode titles shown / read aloud (notes.json, s*.mp3), season.mp3 and series.mp3
 const
   PACK_MIGRATIONS = [
     {format: 2, steps: ['images'], why: 'pictures mixed up between episodes (two downloads in the same millisecond)'},
-    {format: 3, steps: ['metadata'], why: 'age of podcast packs, season label shown on the console'}
+    {format: 3, steps: ['metadata'], why: 'age of podcast packs, season label shown on the console'},
+    {format: 4, steps: ['titles'], why: 'episode titles without the podcast name nor the season, short names read in the podcast folder'}
   ],
   CURRENT_PACK_FORMAT = PACK_MIGRATIONS.reduce((max, m) => Math.max(max, m.format), 1),
 
