@@ -8,9 +8,8 @@ import {getStoresPath, getStoriesPath} from './Helpers/AppPaths.js'
 import {readStories} from './Helpers/Stories.js'
 import {getLatestTelmiOSUpdate} from './Helpers/ForkReleases.js'
 import {isNewerVersion, versionStringToObject} from './Helpers/Version.js'
-import {candidateHosts, compareStories, transferStory, deleteItem, getInfo, getLogs, getParameters, power, hostKey, listMusic, listStories, parseHost, scanConsoles, setName, setParameters, setTime, getStats, setHolidays, uploadVoice, pairStart, pairFinish} from './Helpers/TelmiRemote.js'
+import {candidateHosts, compareStories, transferStory, deleteItem, getInfo, getLogs, getParameters, power, hostKey, listMusic, listStories, parseHost, scanConsoles, setName, setParameters, setTime, getStats, uploadVoice, pairStart, pairFinish} from './Helpers/TelmiRemote.js'
 import {getClientId} from './Helpers/TelmiClient.js'
-import {getHolidays} from './Helpers/SchoolHolidays.js'
 import {readVoices} from './Helpers/ConsoleVoices.js'
 import {VOICES_VERSION} from './Helpers/ConsoleVoicesTexts.js'
 import {ensureVoices} from './Helpers/ConsoleVoicesRunner.js'
@@ -67,7 +66,7 @@ const
       } catch (e) {
         music = []
       }
-      // set the console clock (quiet hours) once in a while: the console loses it at each boot
+      // set the console clock (dates of the listening statistics) once in a while: the console loses it at each boot
       if (!timeSynced.has(c.host) || Date.now() - timeSynced.get(c.host) > 600000) {
         try {
           await setTime(remote)
@@ -118,23 +117,15 @@ function mainEventTelmiWifi(mainWindow) {
     return c !== undefined ? credentialOf(c) : token
   }
 
-  // Spoken messages (battery, daily limit, favorites, menu cards), generated once with Piper then sent to every console
+  // Spoken messages (battery, favorites, menu cards), generated once with Piper then sent to every console
   const generateVoices = () => ensureVoices(mainWindow)
 
-  // Background care of the consoles: school holidays of the chosen zone and spoken messages, kept up to date.
-  const holidaysSent = new Map() // host -> day
+  // Background care of the consoles: spoken messages kept up to date.
   const maintain = async (c, info) => {
     if (!info || info.telmiRemote < 3) {
       return
     }
-    const remote = {...toRemote(c), timeout: 30000}, today = new Date().toDateString()
-    if (c.holidaysZone && holidaysSent.get(c.host) !== today) {
-      const ranges = await getHolidays(c.holidaysZone)
-      if (ranges !== null) {
-        await setHolidays(remote, ranges)
-        holidaysSent.set(c.host, today)
-      }
-    }
+    const remote = {...toRemote(c), timeout: 30000}
     if (c.voicesVersion !== VOICES_VERSION) {
       const voices = readVoices()
       if (voices === null) {
@@ -506,7 +497,7 @@ function mainEventTelmiWifi(mainWindow) {
         throw new Error('not found')
       }
       const params = await getParameters(toRemote(c))
-      mainWindow.webContents.send('wifi-console-parameters-data', host, {...params, holidaysZone: c.holidaysZone || ''}, null)
+      mainWindow.webContents.send('wifi-console-parameters-data', host, params, null)
     } catch (e) {
       mainWindow.webContents.send('wifi-console-parameters-data', host, null, errorOf(c, e))
     }
@@ -620,25 +611,12 @@ function mainEventTelmiWifi(mainWindow) {
       if (!/^\d{6}$/.test(String(params.remoteToken || ''))) {
         delete params.remoteToken // empty: keep the current code
       }
-      // school holidays zone: kept by Telmi Sync, which sends the calendar (Saves/.holidays)
-      const zone = typeof params.holidaysZone === 'string' ? params.holidaysZone : (c.holidaysZone || '')
-      delete params.holidaysZone
       await setParameters(toRemote(c), params)
-      if (zone !== '') {
-        const ranges = await getHolidays(zone)
-        if (ranges !== null) {
-          await setHolidays(toRemote(c), ranges)
-          holidaysSent.set(host, new Date().toDateString())
-        }
-      } else if (c.holidaysZone) {
-        await setHolidays(toRemote(c), [])
-      }
       // the console uses its new code and name right away: keep them for the next requests
       writeConsoles(readConsoles().map((x) => x.host !== host ? x : {
         ...x,
         token: params.remoteToken || x.token,
-        name: String(params.remoteName || '').trim() || x.name,
-        holidaysZone: zone
+        name: String(params.remoteName || '').trim() || x.name
       }))
       mainWindow.webContents.send('wifi-console-parameters-saved', host, null)
       sendConsoles()

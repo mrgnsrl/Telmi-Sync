@@ -5,7 +5,6 @@ import {buildWifiConf, generateToken, isValidPassword, isValidSsid, isValidToken
 import {getClientId, newPairingKey} from './TelmiClient.js'
 import {makeCredential} from './TelmiRemote.js'
 import {copyVoicesToSd} from './ConsoleVoices.js'
-import {getHolidays} from './SchoolHolidays.js'
 
 const
   WIFI_KEYS = ['wifiSsid', 'wifiPassword', 'remoteToken', 'remoteName', 'debugLogs'],
@@ -130,19 +129,9 @@ const
       }
     }
     saveTelmiOSWifi(telmiDevice)
-    // spoken messages and school holidays of the chosen zone
+    // spoken messages; the school holidays calendar of the former schedules is no longer used
     copyVoicesToSd(telmiDevice.drive)
-    const zone = telmiDevice.telmiOS.parameters.holidaysZone
-    if (typeof zone === 'string') {
-      const holidaysFile = path.join(telmiDevice.drive, 'Saves', '.holidays')
-      if (zone === '') {
-        fs.rmSync(holidaysFile, {force: true})
-      } else {
-        getHolidays(zone)
-          .then((ranges) => ranges !== null && fs.writeFileSync(holidaysFile, JSON.stringify(ranges)))
-          .catch(() => {})
-      }
-    }
+    fs.rmSync(path.join(telmiDevice.drive, 'Saves', '.holidays'), {force: true})
     if(telmiDevice.telmiOS.parameters.bootSplashscreen !== '') {
       fs.writeFileSync(getPathTelmiOsFlashLogo(telmiDevice.drive), telmiDevice.telmiOS.parameters.bootSplashscreen)
     }

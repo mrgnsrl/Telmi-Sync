@@ -5,8 +5,6 @@ const
   VOICE_TEXTS = {
     battery_low: 'Ma batterie est presque vide. Pense à me recharger !',
     battery_empty: 'Je n\'ai plus de batterie. Je m\'endors. À bientôt !',
-    limit_soon: 'Encore cinq minutes d\'histoires pour aujourd\'hui.',
-    limit_reached: 'C\'est fini pour aujourd\'hui. Le dragon va se reposer. À demain !',
     favorite_added: 'Ajoutée à tes histoires préférées.',
     favorite_removed: 'Retirée de tes histoires préférées.',
     // names of the start menu cards, said when the child moves from one to the other

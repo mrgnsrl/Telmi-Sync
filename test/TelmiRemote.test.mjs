@@ -148,11 +148,11 @@ test('missingMusic matches tracks on their file name', async () => {
 // Same rules as telmiRemote.c: pairing, signed requests with single-use nonces, body checksums.
 test('pairing then signed requests and checked uploads', async () => {
   const {createHmac, createHash, randomBytes} = await import('crypto')
-  const {pairStart, pairFinish, uploadFile, getParameters, setHolidays} = await import('../public/MainEvents/Helpers/TelmiRemote.js')
+  const {pairStart, pairFinish, uploadFile, getParameters, setParameters} = await import('../public/MainEvents/Helpers/TelmiRemote.js')
   const hmac = (k, m) => createHmac('sha256', k).update(m).digest('hex')
   const sha = (b) => createHash('sha256').update(b).digest('hex')
   const issued = new Set(), keys = {}, files = new Map()
-  let pairing = null, holidays = null
+  let pairing = null, written = null
   const nonce = () => { const n = randomBytes(16).toString('hex'); issued.add(n); return n }
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x'), chunks = []
@@ -175,8 +175,13 @@ test('pairing then signed requests and checked uploads', async () => {
         return send(401, {error: 'bad signature'})
       }
       if (body.length && sha(body) !== bodySha) return send(422, {error: 'checksum mismatch'})
+      if (url.pathname === '/api/parameters' && req.method === 'PUT') {
+        const p = JSON.parse(body)
+        if (p.nightModeEpisodes !== undefined) return send(400, {error: 'unknown parameter'}) // console older than telmiRemote 6
+        written = p
+        return send(200, {ok: true})
+      }
       if (url.pathname === '/api/parameters') return send(200, {audioVolumeMax: 0.5})
-      if (url.pathname === '/api/holidays') { holidays = JSON.parse(body); return send(200, {ok: true}) }
       if (url.pathname === '/api/upload' && !/\.(mp3|png|json|txt)$/i.test(url.searchParams.get('path'))) return send(400, {error: 'invalid path'}) // as the console
       if (url.pathname === '/api/upload') { files.set(url.searchParams.get('path'), body); return send(200, {ok: true}) }
       send(404, {error: 'nf'})
@@ -190,8 +195,9 @@ test('pairing then signed requests and checked uploads', async () => {
   const signed = {...remote, token: credential}
   assert.deepEqual(await getParameters(signed), {audioVolumeMax: 0.5})
   assert.deepEqual(await getParameters(signed), {audioVolumeMax: 0.5}) // chained nonce
-  await setHolidays(signed, [['2026-12-19', '2027-01-03']])
-  assert.deepEqual(holidays, [['2026-12-19', '2027-01-03']])
+  // an older console refuses the night mode limits: sent again without them, the former schedules are never sent
+  await setParameters(signed, {audioVolumeMax: 0.4, nightModeEpisodes: 5, nightModeMinutes: 30, quietHoursStart: 600})
+  assert.deepEqual(written, {audioVolumeMax: 0.4})
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'up-')), 'a.mp3')
   fs.writeFileSync(file, Buffer.alloc(70000, 7))
   await uploadFile(signed, 'Stories/X/a.mp3', file)

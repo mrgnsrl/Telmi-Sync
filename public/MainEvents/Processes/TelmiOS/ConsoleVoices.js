@@ -7,7 +7,7 @@ import {getTelmiSyncParams} from '../Helpers/TelmiSyncParams.js'
 import {getStoresPath, initTmpPath} from '../Helpers/AppPaths.js'
 import {VOICES_VERSION, VOICE_TEXTS} from '../../Helpers/ConsoleVoicesTexts.js'
 
-// Generates the spoken messages of the consoles (battery, daily limit, favorites) with the Piper voice of Telmi Sync.
+// Generates the spoken messages of the consoles (battery, favorites, menu cards) with the Piper voice of Telmi Sync.
 const main = async () => {
   const
     tmp = initTmpPath('console-voices'),

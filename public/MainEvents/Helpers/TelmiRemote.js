@@ -18,15 +18,13 @@ const
   WRITABLE_PARAMETERS = [
     'audioVolumeStartup', 'audioVolumeMax', 'screenBrightnessStartup', 'screenBrightnessMax',
     'screenOnInactivityTime', 'screenOffInactivityTime', 'musicInactivityTime', 'sleepTimerMinutes',
-    'quietHoursStart', 'quietHoursEnd', 'quietHoursVolumeMax',
     'storyDisplayTiles', 'storyDisableNightMode', 'storyDisableTimeline', 'musicDisableRepeatModes', 'debugLogs',
     'wifiSsid', 'wifiPassword', 'remoteName', 'remoteToken', 'bootSplashscreen',
-    'speakerProfile', 'remoteLock', 'lockHoursStart', 'lockHoursEnd',
-    'quietHoursStartWeekend', 'quietHoursEndWeekend', 'quietHoursStartHoliday', 'quietHoursEndHoliday',
-    'lockHoursStartWeekend', 'lockHoursEndWeekend', 'lockHoursStartHoliday', 'lockHoursEndHoliday',
-    'dailyLimitMinutes', 'dailyLimitMinutesWeekend', 'dailyLimitMinutesHoliday',
-    'wifiMode', 'wifiHoursStart', 'wifiHoursEnd', 'nightLightMinutes', 'settingsCode'
+    'speakerProfile', 'remoteLock', 'wifiMode', 'nightLightMinutes', 'settingsCode',
+    'nightModeEpisodes', 'nightModeMinutes'
   ],
+  // accepted from telmiRemote 6 on: an older console refuses the whole request, it is sent again without them
+  RECENT_PARAMETERS = ['nightModeEpisodes', 'nightModeMinutes'],
   EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
   CREDENTIAL_PREFIX = 'k1:',
 
@@ -162,13 +160,17 @@ const
   getInfo = (remote) => request({...remote, token: null, timeout: remote.timeout || 1500}, 'GET', '/api/info'),
   listStories = (remote) => request(remote, 'GET', '/api/stories'),
   getParameters = (remote) => request(remote, 'GET', '/api/parameters'),
-  setParameters = (remote, params) => {
-    const body = Buffer.from(JSON.stringify(Object.fromEntries(
-      Object.entries(params).filter(([k, v]) => WRITABLE_PARAMETERS.includes(k) && v !== undefined && v !== null)
-    )))
-    return request(remote, 'PUT', '/api/parameters', null, body, body.length)
+  setParameters = (remote, params, keys = WRITABLE_PARAMETERS) => {
+    const entries = Object.entries(params).filter(([k, v]) => keys.includes(k) && v !== undefined && v !== null)
+    const body = Buffer.from(JSON.stringify(Object.fromEntries(entries)))
+    return request(remote, 'PUT', '/api/parameters', null, body, body.length).catch((e) => {
+      if (e && e.status === 400 && entries.some(([k]) => RECENT_PARAMETERS.includes(k))) {
+        return setParameters(remote, params, keys.filter((k) => !RECENT_PARAMETERS.includes(k)))
+      }
+      throw e
+    })
   },
-  // Console clock = local wall time (Telmi OS has no time zone); used by quiet hours.
+  // Console clock = local wall time (Telmi OS has no time zone); dates the listening statistics.
   setTime = (remote, date = new Date()) => request(remote, 'PUT', '/api/time', {
     epoch: Math.floor(date.getTime() / 1000),
     offset: -date.getTimezoneOffset()
@@ -182,11 +184,6 @@ const
   uploadVoice = (remote, id, localFile) => uploadFile(remote, 'Voice/' + id + '.mp3', localFile),
   getStats = (remote) => request(remote, 'GET', '/api/stats'),
   // [['2026-12-19', '2027-01-03'], ...]: first and last day off
-  setHolidays = (remote, ranges) => {
-    const body = Buffer.from(JSON.stringify(ranges))
-    return request(remote, 'PUT', '/api/holidays', null, body, body.length)
-  },
-
   // Pairing: the console shows a code, the parent types it here; the key is derived on both sides, never sent.
   pairStart = (remote) => rawRequest({...remote, token: null}, 'POST', '/api/pair/start'),
   pairFinish = async (remote, clientId, code, pairNonce) => {
@@ -474,7 +471,6 @@ export {
   parseCredential,
   uploadVoice,
   getStats,
-  setHolidays,
   pairStart,
   pairFinish,
   ALLOWED_EXTENSIONS,
