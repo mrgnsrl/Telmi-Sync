@@ -23,11 +23,13 @@ const
     'quietHoursStartWeekend', 'quietHoursEndWeekend', 'quietHoursStartHoliday', 'quietHoursEndHoliday',
     'lockHoursStartWeekend', 'lockHoursEndWeekend', 'lockHoursStartHoliday', 'lockHoursEndHoliday',
     'dailyLimitMinutes', 'dailyLimitMinutesWeekend', 'dailyLimitMinutesHoliday', 'holidaysZone',
-    'wifiHoursStart', 'wifiHoursEnd'
+    'wifiHoursStart', 'wifiHoursEnd', 'nightModeEpisodes'
   ],
   withoutRemoved = (parameters) => Object.fromEntries(Object.entries(parameters).filter(([k]) => !REMOVED_KEYS.includes(k))),
-  NIGHT_MODE_EPISODES = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16],
-  NIGHT_MODE_MINUTES = [0, 15, 20, 30, 45, 60, 90, 120, 180],
+  // listening limits (minutes, 0 = none): a button on the console restarts them
+  LIMIT_MINUTES = [0, 15, 20, 30, 45, 60, 90, 120, 180],
+  limitOptions = (getLocale) => LIMIT_MINUTES.map((m) => ({value: String(m), text: m === 0 ? getLocale('night-mode-minutes-none') : getLocale('minutes-n', m)})),
+  limitValue = (v) => String(LIMIT_MINUTES.includes(v) ? v : 0),
 
   // Same limits as public/MainEvents/Helpers/TelmiOSWifiConfig.js
   // code asked on the console before its settings page: 4 digits, 6927 when never set, -1 = no code
@@ -75,7 +77,7 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
     remoteNameRef = useRef(),
     remoteTokenRef = useRef(),
     wifiModeRef = useRef(),
-    nightModeEpisodesRef = useRef(),
+    musicMinutesRef = useRef(),
     nightModeMinutesRef = useRef(),
     nightLightRef = useRef(),
     settingsCodeRef = useRef()
@@ -162,18 +164,18 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
                         id="story-enable-night-mode"
                         defaultValue={!parameters.storyDisableNightMode}
                         ref={inputRef8}/>
-            <InputSelect label={getLocale('night-mode-episodes')}
-                         key="night-mode-episodes"
-                         id="night-mode-episodes"
-                         defaultValue={String(NIGHT_MODE_EPISODES.includes(parameters.nightModeEpisodes) ? parameters.nightModeEpisodes : 16)}
-                         options={NIGHT_MODE_EPISODES.map((n) => ({value: String(n), text: n === 16 ? getLocale('night-mode-episodes-max') : String(n)}))}
-                         ref={nightModeEpisodesRef}/>
             <InputSelect label={getLocale('night-mode-minutes')}
                          key="night-mode-minutes"
                          id="night-mode-minutes"
-                         defaultValue={String(NIGHT_MODE_MINUTES.includes(parameters.nightModeMinutes) ? parameters.nightModeMinutes : 0)}
-                         options={NIGHT_MODE_MINUTES.map((m) => ({value: String(m), text: m === 0 ? getLocale('night-mode-minutes-none') : getLocale('minutes-n', m)}))}
+                         defaultValue={limitValue(parameters.nightModeMinutes)}
+                         options={limitOptions(getLocale)}
                          ref={nightModeMinutesRef}/>
+            <InputSelect label={getLocale('music-minutes')}
+                         key="music-minutes"
+                         id="music-minutes"
+                         defaultValue={limitValue(parameters.musicMinutes)}
+                         options={limitOptions(getLocale)}
+                         ref={musicMinutesRef}/>
             <p className={styles.sectionHelp}>{getLocale('night-mode-limits-help')}</p>
             <InputCheckbox label={getLocale('story-enable-timeline')}
                         key="story-enable-timeline"
@@ -320,7 +322,7 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
                                      ['nightLight', nightLightRef],
                                      ['wifiMode', wifiModeRef],
                                      ['settingsCode', settingsCodeRef],
-                                     ['nightModeEpisodes', nightModeEpisodesRef],
+                                     ['musicMinutes', musicMinutesRef],
                                      ['nightModeMinutes', nightModeMinutesRef]
                                    ]
                                    validation(
@@ -365,7 +367,7 @@ function ModalTelmiOSParamsForm ({parameters, remote, wifiStatus, onValidate, on
                                          nightLightMinutes: parseInt(values.nightLight, 10) || 30,
                                          wifiMode: [0, 1, 3].includes(wifiMode) ? wifiMode : 3,
                                          settingsCode: settingsCode === '' ? -1 : parseInt(settingsCode, 10),
-                                         nightModeEpisodes: parseInt(values.nightModeEpisodes, 10) || 16,
+                                         musicMinutes: parseInt(values.musicMinutes, 10) || 0,
                                          nightModeMinutes: parseInt(values.nightModeMinutes, 10) || 0
                                        })
                                        onClose()

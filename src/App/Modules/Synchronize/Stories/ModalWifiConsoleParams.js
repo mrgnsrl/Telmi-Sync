@@ -31,7 +31,7 @@ const DEFAULT_PARAMETERS = {
   speakerProfile: 1,
   remoteLock: false,
   wifiMode: 3,
-  nightModeEpisodes: 16,
+  musicMinutes: 0,
   nightModeMinutes: 0,
   nightLightMinutes: 30,
   settingsCode: 6927

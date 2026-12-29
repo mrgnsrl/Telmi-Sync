@@ -21,10 +21,10 @@ const
     'storyDisplayTiles', 'storyDisableNightMode', 'storyDisableTimeline', 'musicDisableRepeatModes', 'debugLogs',
     'wifiSsid', 'wifiPassword', 'remoteName', 'remoteToken', 'bootSplashscreen',
     'speakerProfile', 'remoteLock', 'wifiMode', 'nightLightMinutes', 'settingsCode',
-    'nightModeEpisodes', 'nightModeMinutes'
+    'nightModeMinutes', 'musicMinutes'
   ],
   // accepted from telmiRemote 6 on: an older console refuses the whole request, it is sent again without them
-  RECENT_PARAMETERS = ['nightModeEpisodes', 'nightModeMinutes'],
+  RECENT_PARAMETERS = ['nightModeMinutes', 'musicMinutes'],
   EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
   CREDENTIAL_PREFIX = 'k1:',
 

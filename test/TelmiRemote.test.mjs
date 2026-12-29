@@ -177,7 +177,7 @@ test('pairing then signed requests and checked uploads', async () => {
       if (body.length && sha(body) !== bodySha) return send(422, {error: 'checksum mismatch'})
       if (url.pathname === '/api/parameters' && req.method === 'PUT') {
         const p = JSON.parse(body)
-        if (p.nightModeEpisodes !== undefined) return send(400, {error: 'unknown parameter'}) // console older than telmiRemote 6
+        if (p.musicMinutes !== undefined) return send(400, {error: 'unknown parameter'}) // console older than telmiRemote 6
         written = p
         return send(200, {ok: true})
       }
@@ -195,8 +195,8 @@ test('pairing then signed requests and checked uploads', async () => {
   const signed = {...remote, token: credential}
   assert.deepEqual(await getParameters(signed), {audioVolumeMax: 0.5})
   assert.deepEqual(await getParameters(signed), {audioVolumeMax: 0.5}) // chained nonce
-  // an older console refuses the night mode limits: sent again without them, the former schedules are never sent
-  await setParameters(signed, {audioVolumeMax: 0.4, nightModeEpisodes: 5, nightModeMinutes: 30, quietHoursStart: 600})
+  // an older console refuses the listening limits: sent again without them, the former schedules are never sent
+  await setParameters(signed, {audioVolumeMax: 0.4, musicMinutes: 5, nightModeMinutes: 30, quietHoursStart: 600})
   assert.deepEqual(written, {audioVolumeMax: 0.4})
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'up-')), 'a.mp3')
   fs.writeFileSync(file, Buffer.alloc(70000, 7))
