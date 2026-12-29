@@ -254,7 +254,7 @@ const en = {
   'night-mode-minutes': 'Night mode: listening time',
   'night-mode-minutes-none': 'No limit',
   'music-minutes': 'Music: listening time',
-  'night-mode-limits-help': 'Listening times: the sound fades out, then the console turns off. Any button restarts the count. After the night mode, the list is not resumed at the next start.',
+  'night-mode-limits-help': 'Listening times: the sound goes down over 20 s, stays low for 20 s, then the console turns off. Any button restarts the count. After the night mode, the list is not resumed at the next start.',
   'story-enable-timeline': 'Story : Enable timeline',
   'story-saving': 'Saving story',
   'story-cleaning': 'Cleaning story',

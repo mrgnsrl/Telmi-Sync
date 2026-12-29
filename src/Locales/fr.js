@@ -254,7 +254,7 @@ const fr = {
   'night-mode-minutes': 'Mode nuit : durée d\'écoute',
   'night-mode-minutes-none': 'Sans limite',
   'music-minutes': 'Musique : durée d\'écoute',
-  'night-mode-limits-help': 'Durées d\'écoute : le son baisse doucement puis la console s\'éteint. Un bouton touché remet le compteur à zéro. Après le mode nuit, la liste n\'est pas reprise au démarrage suivant.',
+  'night-mode-limits-help': 'Durées d\'écoute : le son baisse doucement en 20 s, reste bas 20 s, puis la console s\'éteint. Un bouton touché remet le compteur à zéro. Après le mode nuit, la liste n\'est pas reprise au démarrage suivant.',
   'story-enable-timeline': 'Histoires : Activer la timeline',
   'story-saving': 'Sauvegarde de l\'histoire',
   'story-cleaning': 'Nettoyage de l\'histoire',
