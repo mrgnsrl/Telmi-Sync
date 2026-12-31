@@ -32,6 +32,9 @@ const
     return path.join(getExtraResourcesPath(), 'piper', process.platform, process.arch, getPiperTTSFileName())
   },
 
+  // a TTS program put in the bin folder by the user may not know Piper's options
+  isBundledPiper = () => getPiperTTSFilePath().startsWith(getExtraResourcesPath()),
+
   getPiperTTSVoiceNameToPath = (name) => {
     return path.join(getExtraResourcesPath(), 'piper', 'voices', name + '.onnx')
   },
@@ -44,10 +47,11 @@ const
     return getPiperTTSVoiceNameToPath('fr_FR-beatrice')
   },
 
-  piperTTS = (pathJson, voiceName, voiceSpeaker) => {
+  // steady: same rhythm at each generation (Piper draws it at random otherwise, short texts may lose a consonant)
+  piperTTS = (pathJson, voiceName, voiceSpeaker, steady = false) => {
     return new Promise((resolve, reject) => {
       exec(
-        getPiperTTSCommand() + ' "' + pathJson + '" | "' + getPiperTTSFilePath() + '" --quiet --model "' + getPiperTTSVoicePath(voiceName) + '" --speaker ' + voiceSpeaker + ' --json-input',
+        getPiperTTSCommand() + ' "' + pathJson + '" | "' + getPiperTTSFilePath() + '" --quiet --model "' + getPiperTTSVoicePath(voiceName) + '" --speaker ' + voiceSpeaker + (steady && isBundledPiper() ? ' --noise_w 0' : '') + ' --json-input',
         (error, stdout, stderr) => {
           if (error) {
             reject(new Error('tts-failed : ' + (stderr ? stderr.toString().trim().split('\n').pop() : error.message)))

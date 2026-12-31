@@ -18,7 +18,7 @@ const main = async () => {
 
   process.stdout.write('*tts-converting*0*' + (ids.length + 1) + '*')
   fs.writeFileSync(json, ids.map((id) => JSON.stringify({text: VOICE_TEXTS[id], output_file: path.join(tmp, id + '.wav')})).join('\n'))
-  await piperTTS(json, params.piper.voice, params.piper.speaker)
+  await piperTTS(json, params.piper.voice, params.piper.speaker, true)
   fs.mkdirSync(dst, {recursive: true})
   for (let i = 0; i < ids.length; i++) {
     process.stdout.write('*converting-audio*' + (i + 1) + '*' + (ids.length + 1) + '*')
